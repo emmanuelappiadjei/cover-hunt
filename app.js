@@ -48,6 +48,7 @@ async function artLoadAll() {
 const rad = d => d * Math.PI / 180;
 function dist(a, b, c, d) { const R = 6371000, p = rad(c - a), q = rad(d - b), x = Math.sin(p / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(q / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
 function offset(lat, lng, m, br) { const R = 6371000, d = m / R, l1 = rad(lat), g1 = rad(lng), l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(br)), g2 = g1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [l2 * 180 / Math.PI, g2 * 180 / Math.PI]; }
+const brg = (a, b, c, d) => (Math.atan2(Math.sin(rad(d - b)) * Math.cos(rad(c)), Math.cos(rad(a)) * Math.sin(rad(c)) - Math.sin(rad(a)) * Math.cos(rad(c)) * Math.cos(rad(d - b))) * 180 / Math.PI + 360) % 360;
 const score = m => m <= 15 ? 5000 : Math.round(5000 * Math.exp(-(m - 15) / 180));
 const fmtD = m => m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(2) + " km";
 const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -187,8 +188,9 @@ function setPano(pos, heading, panoId) {
       const p = pano.getPosition(); if (!p) return;
       const here = [p.lat(), p.lng()];
       if (!inBounds(here) && lastOk) { toast("Out of bounds. Head back toward the dashed circle."); if (S.curPano) pano.setPano(S.curPano); else pano.setPosition({ lat: lastOk[0], lng: lastOk[1] }); return; }
-      lastOk = here; S.pos = here; S.curPano = pano.getPano(); saveState(); updateYou();
+      lastOk = here; S.pos = here; S.curPano = pano.getPano(); saveState(); updateYou(); updateCompass(); hcStep();
     });
+    pano.addListener("pov_changed", updateCompass);
     pano.addListener("status_changed", () => { $("noSv").hidden = pano.getStatus() === "OK"; });
     $("lockBtn").disabled = false;
   }).catch(() => {
@@ -232,22 +234,49 @@ function updateYou() {
   if (S.hints >= 1) renderHints();
 }
 
+// ---------- compass ----------
+const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+function updateCompass() {
+  const h = pano ? (pano.getPov().heading || 0) : (S.heading || 0);
+  $("dial").setAttribute("transform", "rotate(" + (-h) + " 50 50)");
+  $("facing").textContent = "Facing " + DIRS[Math.round((((h % 360) + 360) % 360) / 45) % 8];
+  const c = cov(), here = S.pos || S.drop;
+  if ((S.hints || 0) >= 1 && c && here) {
+    $("needle").setAttribute("transform", "rotate(" + (brg(here[0], here[1], c.lat, c.lng) - h) + " 50 50)");
+    $("needle").setAttribute("visibility", "visible");
+  } else $("needle").setAttribute("visibility", "hidden");
+}
+
 // ---------- hot / cold meter ----------
 const HC_COST = 150, HC_SECS = 20;
 let hcTimer = null;
 const hcCostOf = n => n * HC_COST;
+let hcPrev = null, hcTrendT = 0;
 function hcRead() {
   const c = cov(), here = S.pos || S.drop; if (!c || !here) return;
-  const d = dist(here[0], here[1], c.lat, c.lng), start = Math.max(dist(S.drop[0], S.drop[1], c.lat, c.lng), 150);
-  const heat = Math.max(0, Math.min(1, 1 - d / (start * 1.3)));
-  const word = d < 40 ? "Burning" : heat > .75 ? "Hot" : heat > .5 ? "Warm" : heat > .25 ? "Cool" : "Freezing";
+  const d = dist(here[0], here[1], c.lat, c.lng), far = Math.max(dist(S.drop[0], S.drop[1], c.lat, c.lng) * 1.3, 300);
+  // log scale: the last 100 m take up most of the bar, so small moves near the spot still show
+  const heat = Math.max(0, Math.min(1, 1 - Math.log(Math.max(d, 15) / 15) / Math.log(far / 15)));
+  const word = d <= 25 ? "On fire" : d <= 60 ? "Burning" : d <= 120 ? "Hot" : d <= 220 ? "Warm" : d <= 400 ? "Cool" : "Freezing";
   $("hcFill").style.left = (heat * 100) + "%"; $("hcWord").textContent = word;
-  $("hcWord").style.color = heat > .5 ? "#ff7a2f" : "#8fb4ff";
+  $("hcWord").style.color = d <= 220 ? "#ff7a2f" : "#8fb4ff";
+}
+function hcStep() {
+  if (!((S.hcUntil || 0) > Date.now())) { hcPrev = null; return; }
+  const c = cov(), here = S.pos; if (!c || !here) return;
+  const d = dist(here[0], here[1], c.lat, c.lng);
+  if (hcPrev != null && Math.abs(d - hcPrev) >= 4) {
+    $("hcTrend").textContent = d < hcPrev ? "▲ Getting warmer" : "▼ Getting colder";
+    $("hcTrend").style.color = d < hcPrev ? "#ff7a2f" : "#8fb4ff";
+    hcTrendT = Date.now();
+  }
+  hcPrev = d;
 }
 function hcTick() {
   const left = Math.max(0, (S.hcUntil || 0) - Date.now());
   if (!left) { $("hc").hidden = true; clearInterval(hcTimer); hcTimer = null; return; }
   $("hc").hidden = false; hcRead();
+  if (Date.now() - hcTrendT > 4000) $("hcTrend").textContent = "";
   $("hcTime").textContent = Math.ceil(left / 1000) + "s";
   $("hcClock").style.width = (left / (HC_SECS * 1000) * 100) + "%";
   $("hc").style.opacity = left < 4000 ? Math.max(.25, left / 4000) : 1;
@@ -258,7 +287,8 @@ $("hcBtn").onclick = () => {
   const b = $("hcBtn");
   if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Use it? (−" + HC_COST + ")"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "Hot / Cold (−" + HC_COST + ")"; }, 3000); return; }
   b.classList.remove("sure"); b.textContent = "Hot / Cold (−" + HC_COST + ")";
-  S.hc = (S.hc || 0) + 1; S.hcUntil = Date.now() + HC_SECS * 1000; saveState(); hcResume();
+  S.hc = (S.hc || 0) + 1; S.hcUntil = Date.now() + HC_SECS * 1000; saveState();
+  hcPrev = S.pos ? dist(S.pos[0], S.pos[1], cov().lat, cov().lng) : null; $("hcTrend").textContent = ""; hcResume();
 };
 
 // ---------- compare overlay ----------
@@ -297,9 +327,10 @@ function renderHints() {
   $("hintBtn").textContent = next ? "Hint (−" + next.cost.toLocaleString() + ")" : "No hints left";
   $("hintBtn").disabled = !next;
   if (!n) { $("hints").hidden = true; if (zone) { zone.remove(); zone = null; } return; }
-  const br = Math.atan2(Math.sin(rad(c.lng - here[1])) * Math.cos(rad(c.lat)), Math.cos(rad(here[0])) * Math.sin(rad(c.lat)) - Math.sin(rad(here[0])) * Math.cos(rad(c.lat)) * Math.cos(rad(c.lng - here[1]))) * 180 / Math.PI;
+  const br = brg(here[0], here[1], c.lat, c.lng);
+  updateCompass();
   const d = dist(here[0], here[1], c.lat, c.lng), rounded = d < 100 ? "under 100 m" : "about " + fmtD(Math.round(d / 50) * 50);
-  const lines = ["It's to the " + compass(br) + " of you"];
+  const lines = ["It's to the " + compass(br) + " of you (red arrow on the compass)"];
   if (n >= 2) lines.push("You're " + rounded + " away");
   if (n >= 3) lines.push("It's inside the circle on the map");
   $("hints").innerHTML = lines.map((l, i) => "<div>" + esc(l) + "<span>−" + HINTS[i].cost.toLocaleString() + "</span></div>").join("");

@@ -131,3 +131,9 @@ hr{border:0;border-top:2px solid var(--ink);margin:22px 0 16px}
 .hc-row b{font-family:Anton,sans-serif;font-weight:400;font-size:22px;text-transform:uppercase;line-height:1}
 .hc-clock{height:3px;background:#333;margin-top:8px}.hc-clock div{height:100%;background:#ece6d9;width:100%}
 @media(max-width:760px){.hc{top:auto;bottom:160px}}
+.hud-right{display:grid;gap:8px;justify-items:end}
+.compass{pointer-events:none;display:grid;justify-items:center;gap:4px}
+.compass svg{width:96px;height:96px;display:block}
+#dial,#needle{transform-origin:50px 50px;transition:transform .15s linear}
+.facing{background:#111;color:#ece6d9;font-weight:700;font-size:13px;padding:2px 8px}
+.hc-row em{font-style:normal;font-weight:700;font-size:14px;flex:1;text-align:center}
