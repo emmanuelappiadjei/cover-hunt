@@ -16,6 +16,7 @@
   <div class="wrap bar-in">
     <h1 id="home" title="Back to covers">Cover<span>Hunt</span></h1>
     <div class="bar-right">
+      <span class="prac-badge" id="pracBadge" hidden>Practice</span>
       <div class="tally"><div class="display" id="tally">0 / 0</div><p id="tallyNote">covers found</p></div>
       <button class="alt small" id="settingsBtn">Settings</button>
     </div>
@@ -97,6 +98,7 @@
     <div id="resMap" class="rmap"></div>
     <div>
       <div class="row">
+        <button class="red" id="againBtn" hidden>Try again</button>
         <a class="btn alt" id="realLink" target="_blank" rel="noopener">Open real spot in Google Maps ↗</a>
         <button data-home>Back to covers</button>
       </div>
@@ -116,6 +118,8 @@
       <button class="red" id="saveKey" value="save">Save</button>
       <button class="alt" value="cancel">Close</button>
     </div>
+    <hr>
+    <label class="check"><input type="checkbox" id="practiceIn"> <span><b>Practice mode</b><br>Play any cover as many times as you want. Practice rounds aren't saved or ranked.</span></label>
     <hr>
     <p class="lbl">Backup</p>
     <p class="note">Your results live in this browser. Export them to keep a copy or move to another computer. Cover art isn't included.</p>

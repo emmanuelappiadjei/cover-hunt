@@ -13,6 +13,9 @@ let results = ls.get(K_RES, {});
 let S = ls.get(K_STATE, { view: "shelf", coverId: null, drop: null, start: 0 });
 const saveState = () => ls.set(K_STATE, S);
 const saveResults = () => ls.set(K_RES, results);
+const K_PRAC = "coverhunt.practice";
+const practice = () => ls.get(K_PRAC, false);
+const resOf = id => practice() ? (S.practiceRes && S.practiceRes.coverId === id ? S.practiceRes : null) : results[id];
 const apiKey = () => { try { return localStorage.getItem(K_KEY) || ""; } catch (e) { return ""; } };
 
 // cover art in IndexedDB (stays in this browser)
@@ -97,7 +100,7 @@ function renderShelf() {
   $("tallyNote").textContent = order.length ? tot.toLocaleString() + " total points" : "covers found";
 }
 function goShelf() { renderShelf(); show("shelf"); }
-$("grid").addEventListener("click", e => { const t = e.target.closest(".tile"); if (!t) return; S.coverId = t.dataset.id; results[S.coverId] ? openResult() : openIntro(); });
+$("grid").addEventListener("click", e => { const t = e.target.closest(".tile"); if (!t) return; S.coverId = t.dataset.id; !practice() && results[S.coverId] ? openResult() : openIntro(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-home]")) goShelf(); });
 $("home").onclick = () => { if (S.view !== "play") goShelf(); };
 
@@ -105,7 +108,7 @@ function openIntro() {
   const c = cov();
   $("iTitle").textContent = c.title; $("iArtist").textContent = c.artist + " · " + c.year; $("iClue").textContent = c.clue;
   $("bigArt").innerHTML = artHTML(c.id, c.title, { big: true, swap: true });
-  $("introNote").textContent = apiKey() ? "You only get one try at each cover." : "Add your Google Maps API key in Settings first.";
+  $("introNote").textContent = !apiKey() ? "Add your Google Maps API key in Settings first." : practice() ? "Practice mode: this round won't be saved." : "You only get one try at each cover.";
   $("dropBtn").disabled = false; $("dropBtn").textContent = "Drop me in";
   show("intro");
 }
@@ -200,7 +203,9 @@ function finish(gaveUp, guess, mode) {
   clearInterval(tick);
   const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0, mode: mode || null };
   if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = score(r.meters); }
-  results[c.id] = r; saveResults(); Object.assign(S, { pin: null, pos: null, mapCtr: null }); $("svFrame").src = "about:blank";
+  r.coverId = c.id;
+  if (practice()) S.practiceRes = r; else { results[c.id] = r; saveResults(); }
+  Object.assign(S, { pin: null, pos: null, mapCtr: null }); saveState(); $("svFrame").src = "about:blank";
   openResult();
 }
 $("guessBtn").onclick = () => { if (S.pin) finish(false, S.pin, "pin"); };
@@ -213,9 +218,11 @@ $("quitBtn").onclick = () => {
 // ---------- result ----------
 let rmap = null;
 function openResult() {
-  const c = cov(), r = results[c.id];
+  const c = cov(), r = resOf(c.id);
+  if (!r) { openIntro(); return; }
+  $("againBtn").hidden = !practice(); $("redoBox").hidden = practice();
   $("miniArt").innerHTML = artHTML(c.id, c.title);
-  $("resTitle").textContent = c.title + " · " + c.artist;
+  $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
   $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
   $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>";
   const g = r.gaveUp ? r.drop : r.guess;
@@ -247,6 +254,8 @@ $("redoBox").addEventListener("click", e => {
   else if (b.id === "redoNo") $("redoBox").innerHTML = '<button class="redo" id="redoBtn">Redo this cover</button>';
 });
 
+$("againBtn").onclick = () => openIntro();
+
 // ---------- cover art ----------
 async function addArt(file) {
   if (!file || !/^image\//.test(file.type) || !S.coverId) return;
@@ -265,7 +274,9 @@ document.addEventListener("paste", e => {
 });
 
 // ---------- settings ----------
-$("settingsBtn").onclick = () => { $("keyIn").value = apiKey(); $("setMsg").textContent = ""; $("settings").showModal(); };
+function syncPractice() { $("pracBadge").hidden = !practice(); }
+$("practiceIn").onchange = e => { ls.set(K_PRAC, e.target.checked); syncPractice(); if (S.view === "intro") openIntro(); else if (S.view === "shelf" || S.view === "result") goShelf(); };
+$("settingsBtn").onclick = () => { $("practiceIn").checked = practice(); $("keyIn").value = apiKey(); $("setMsg").textContent = ""; $("settings").showModal(); };
 $("saveKey").onclick = () => { try { localStorage.setItem(K_KEY, $("keyIn").value.trim()); } catch (e) {} if (S.view === "intro") openIntro(); };
 $("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify({ results }, null, 2)], { type: "application/json" });
@@ -280,9 +291,10 @@ $("importIn").onchange = async e => {
 // ---------- boot ----------
 (async () => {
   await artLoadAll();
+  syncPractice();
   renderShelf();
   if (S.view === "play" && cov() && S.drop) enterPlay();
-  else if (S.view === "result" && cov() && results[S.coverId]) openResult();
+  else if (S.view === "result" && cov() && resOf(S.coverId)) openResult();
   else if (S.view === "intro" && cov()) openIntro();
   else goShelf();
   if (!apiKey()) $("settings").showModal();
