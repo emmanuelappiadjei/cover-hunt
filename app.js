@@ -1,0 +1,247 @@
+(() => {
+const COVERS = window.COVERS || [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const K_KEY = "coverhunt.apiKey", K_RES = "coverhunt.results.v1", K_STATE = "coverhunt.state.v1";
+
+// ---------- storage ----------
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+let results = ls.get(K_RES, {});
+let S = ls.get(K_STATE, { view: "shelf", coverId: null, drop: null, start: 0 });
+const saveState = () => ls.set(K_STATE, S);
+const saveResults = () => ls.set(K_RES, results);
+const apiKey = () => { try { return localStorage.getItem(K_KEY) || ""; } catch (e) { return ""; } };
+
+// cover art in IndexedDB (stays in this browser)
+const artUrls = {};
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("coverhunt", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("art");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function artPut(id, blob) {
+  const db = await idb();
+  await new Promise((res, rej) => { const t = db.transaction("art", "readwrite"); t.objectStore("art").put(blob, id); t.oncomplete = res; t.onerror = () => rej(t.error); });
+  if (artUrls[id]) URL.revokeObjectURL(artUrls[id]);
+  artUrls[id] = URL.createObjectURL(blob);
+}
+async function artLoadAll() {
+  try {
+    const db = await idb();
+    await Promise.all(COVERS.map(c => new Promise(res => {
+      const g = db.transaction("art").objectStore("art").get(c.id);
+      g.onsuccess = () => { if (g.result) artUrls[c.id] = URL.createObjectURL(g.result); res(); };
+      g.onerror = () => res();
+    })));
+  } catch (e) {}
+}
+
+// ---------- geo ----------
+const rad = d => d * Math.PI / 180;
+function dist(a, b, c, d) { const R = 6371000, p = rad(c - a), q = rad(d - b), x = Math.sin(p / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(q / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function offset(lat, lng, m, br) { const R = 6371000, d = m / R, l1 = rad(lat), g1 = rad(lng), l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(br)), g2 = g1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [l2 * 180 / Math.PI, g2 * 180 / Math.PI]; }
+const score = m => m <= 15 ? 5000 : Math.round(5000 * Math.exp(-(m - 15) / 180));
+const fmtD = m => m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(2) + " km";
+const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const embed = (lat, lng, heading) => "https://www.google.com/maps/embed/v1/streetview?key=" + encodeURIComponent(apiKey()) + "&location=" + lat.toFixed(6) + "," + lng.toFixed(6) + "&heading=" + Math.round(heading || 0) + "&pitch=0&fov=90";
+const gmaps = (lat, lng) => "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat.toFixed(6) + "," + lng.toFixed(6);
+
+// Snap a random point to the nearest Street View photo (free metadata lookup; needs Street View Static API enabled).
+async function snap(lat, lng) {
+  try {
+    const r = await fetch("https://maps.googleapis.com/maps/api/streetview/metadata?location=" + lat + "," + lng + "&radius=120&source=outdoor&key=" + encodeURIComponent(apiKey()));
+    const j = await r.json();
+    if (j.status === "OK" && j.location) return [j.location.lat, j.location.lng];
+    return j.status === "ZERO_RESULTS" ? null : "unavailable";
+  } catch (e) { return "unavailable"; }
+}
+async function pickDrop(c, minM, maxM) {
+  let fallback = null;
+  for (let i = 0; i < 8; i++) {
+    const p = offset(c.lat, c.lng, minM + Math.random() * (maxM - minM), Math.random() * 2 * Math.PI);
+    fallback = fallback || p;
+    const s = await snap(p[0], p[1]);
+    if (s === "unavailable") return { point: p, snapped: false };
+    if (s) return { point: s, snapped: true };
+  }
+  return { point: fallback, snapped: false };
+}
+
+// ---------- views ----------
+const cov = () => COVERS.find(c => c.id === S.coverId);
+const views = ["shelf", "intro", "play", "result"];
+function show(v) { S.view = v; saveState(); views.forEach(x => $(x).hidden = x !== v); document.body.style.overflow = v === "play" ? "hidden" : ""; window.scrollTo(0, 0); }
+function artHTML(id, title, opts = {}) {
+  const u = artUrls[id];
+  if (u) return '<img alt="' + esc(title) + ' cover" src="' + esc(u) + '">' + (opts.swap ? '<button class="swap" data-art>Change cover</button>' : "");
+  if (opts.big) return '<div><div class="ph">' + esc(title) + '</div><button class="alt" style="color:#ece6d9;border-color:#ece6d9" data-art>Add cover art</button><p style="margin:10px 0 0;color:#a39d91;font-size:14px">or paste / drop an image here</p></div>';
+  return opts.ph ? '<div class="ph">' + esc(title) + '</div>' : "";
+}
+
+function ranked() { return COVERS.filter(c => results[c.id]).sort((a, b) => results[b.id].score - results[a.id].score || results[a.id].seconds - results[b.id].seconds); }
+function renderShelf() {
+  const order = ranked(), list = [...order, ...COVERS.filter(c => !results[c.id])];
+  $("grid").innerHTML = list.map(c => {
+    const r = results[c.id], rk = r ? order.indexOf(c) + 1 : 0;
+    return '<button class="tile" data-id="' + esc(c.id) + '"><div class="art">' + artHTML(c.id, c.title, { ph: true }) +
+      (rk ? '<div class="rank">#' + rk + '</div>' : '<div class="stamp">Not played</div>') + '</div><h3>' + esc(c.title) + '</h3><div class="meta">' + esc(c.artist) + ' · ' + esc(c.year) + '</div>' +
+      (r ? '<div class="res">' + (r.gaveUp ? "Gave up" : "<b>" + esc(fmtD(r.meters)) + "</b> · " + esc(r.score.toLocaleString()) + " pts") + "</div>" : "") + "</button>";
+  }).join("");
+  $("tally").textContent = order.length + " / " + COVERS.length;
+  const tot = order.reduce((s, c) => s + results[c.id].score, 0);
+  $("tallyNote").textContent = order.length ? tot.toLocaleString() + " total points" : "covers found";
+}
+function goShelf() { renderShelf(); show("shelf"); }
+$("grid").addEventListener("click", e => { const t = e.target.closest(".tile"); if (!t) return; S.coverId = t.dataset.id; results[S.coverId] ? openResult() : openIntro(); });
+document.addEventListener("click", e => { if (e.target.closest("[data-home]")) goShelf(); });
+$("home").onclick = () => { if (S.view !== "play") goShelf(); };
+
+function openIntro() {
+  const c = cov();
+  $("iTitle").textContent = c.title; $("iArtist").textContent = c.artist + " · " + c.year; $("iClue").textContent = c.clue;
+  $("bigArt").innerHTML = artHTML(c.id, c.title, { big: true, swap: true });
+  $("introNote").textContent = apiKey() ? "You only get one try at each cover." : "Add your Google Maps API key in Settings first.";
+  $("dropBtn").disabled = false; $("dropBtn").textContent = "Drop me in";
+  show("intro");
+}
+
+// ---------- play ----------
+let gmap = null, pin = null, tick = null;
+function startTimer() { clearInterval(tick); const up = () => $("timer").textContent = fmtT((Date.now() - S.start) / 1000); up(); tick = setInterval(up, 1000); }
+function setupGuessMap(c) {
+  if (!gmap) {
+    gmap = L.map("guessMap", { zoomControl: true, attributionControl: true });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(gmap);
+    gmap.on("click", e => {
+      if (pin) pin.setLatLng(e.latlng); else pin = L.circleMarker(e.latlng, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap);
+      S.pin = [e.latlng.lat, e.latlng.lng]; saveState();
+      $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess";
+    });
+    $("guessBox").addEventListener("transitionend", () => gmap.invalidateSize());
+  }
+  if (pin) { pin.remove(); pin = null; }
+  // Map starts centred on the neighborhood, not the exact spot.
+  const ctr = offset(c.lat, c.lng, 400 + Math.random() * 500, Math.random() * 2 * Math.PI);
+  gmap.setView(ctr, 14);
+  if (S.pin) { pin = L.circleMarker(S.pin, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap); $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess"; }
+  else { $("guessBtn").disabled = true; $("guessBtn").textContent = "Place a pin to guess"; }
+  setTimeout(() => gmap.invalidateSize(), 50);
+}
+function enterPlay() {
+  const c = cov();
+  $("chipTitle").textContent = c.title; $("chipArtist").textContent = c.artist;
+  $("chipArt").innerHTML = artHTML(c.id, c.title);
+  $("svFrame").src = embed(S.drop[0], S.drop[1], Math.random() * 360);
+  $("noSv").hidden = !!S.snapped;
+  show("play"); setupGuessMap(c); startTimer();
+}
+$("dropBtn").onclick = async () => {
+  if (!apiKey()) { $("settings").showModal(); return; }
+  const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
+  $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
+  const d = await pickDrop(c, a, b);
+  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null });
+  enterPlay();
+};
+$("redropBtn").onclick = async () => {
+  const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
+  const d = await pickDrop(c, a, b); S.drop = d.point; S.snapped = d.snapped; saveState();
+  $("svFrame").src = embed(S.drop[0], S.drop[1], Math.random() * 360);
+};
+function finish(gaveUp) {
+  clearInterval(tick);
+  const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0 };
+  if (!gaveUp) { r.guess = S.pin; r.meters = Math.round(dist(c.lat, c.lng, S.pin[0], S.pin[1])); r.score = score(r.meters); }
+  results[c.id] = r; saveResults(); S.pin = null; $("svFrame").src = "about:blank";
+  openResult();
+}
+$("guessBtn").onclick = () => { if (S.pin) finish(false); };
+$("quitBtn").onclick = () => {
+  if ($("quitBtn").dataset.sure) { finish(true); return; }
+  $("quitBtn").dataset.sure = "1"; $("quitBtn").textContent = "Sure?";
+  setTimeout(() => { delete $("quitBtn").dataset.sure; $("quitBtn").textContent = "Give up"; }, 3000);
+};
+
+// ---------- result ----------
+let rmap = null;
+function openResult() {
+  const c = cov(), r = results[c.id];
+  $("miniArt").innerHTML = artHTML(c.id, c.title);
+  $("resTitle").textContent = c.title + " · " + c.artist;
+  $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
+  $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>";
+  const g = r.gaveUp ? r.drop : r.guess;
+  $("guessTag").textContent = r.gaveUp ? "Where I gave up" : "My guess";
+  $("guessFrame").src = apiKey() ? embed(g[0], g[1], 0) : "about:blank";
+  $("realFrame").src = apiKey() ? embed(c.lat, c.lng, c.heading) : "about:blank";
+  $("realLink").href = gmaps(c.lat, c.lng);
+  $("redoBox").innerHTML = '<button class="redo" id="redoBtn">Redo this cover</button>';
+  show("result");
+  if (!rmap) {
+    rmap = L.map("resMap", { scrollWheelZoom: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(rmap);
+  }
+  rmap.eachLayer(l => { if (!(l instanceof L.TileLayer)) rmap.removeLayer(l); });
+  const real = [c.lat, c.lng], pts = [real, r.drop];
+  L.circleMarker(r.drop, { radius: 6, color: "#111", weight: 2, fillColor: "#ece6d9", fillOpacity: 1 }).addTo(rmap).bindTooltip("Start");
+  if (!r.gaveUp) {
+    L.polyline([r.guess, real], { color: "#e4002b", weight: 4, dashArray: "8 6" }).addTo(rmap);
+    L.circleMarker(r.guess, { radius: 8, color: "#111", weight: 3, fillColor: "#111", fillOpacity: 1 }).addTo(rmap).bindTooltip("My guess", { permanent: true, direction: "top" });
+    pts.push(r.guess);
+  }
+  L.circleMarker(real, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(rmap).bindTooltip("Real spot", { permanent: true, direction: "bottom" });
+  setTimeout(() => { rmap.invalidateSize(); rmap.fitBounds(L.latLngBounds(pts).pad(0.25)); }, 60);
+}
+$("redoBox").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "redoBtn") $("redoBox").innerHTML = '<p class="note" style="margin:10px 0 6px">Erase this result and play the cover again?</p><div class="row" style="margin-top:0"><button class="red" id="redoYes">Erase and replay</button><button class="alt" id="redoNo">Keep it</button></div>';
+  else if (b.id === "redoYes") { delete results[S.coverId]; saveResults(); openIntro(); }
+  else if (b.id === "redoNo") $("redoBox").innerHTML = '<button class="redo" id="redoBtn">Redo this cover</button>';
+});
+
+// ---------- cover art ----------
+async function addArt(file) {
+  if (!file || !/^image\//.test(file.type) || !S.coverId) return;
+  try { await artPut(S.coverId, file); } catch (e) { $("introNote").textContent = "Couldn't save that image in this browser."; return; }
+  openIntro();
+}
+$("bigArt").addEventListener("click", e => { if (e.target.closest("[data-art]")) { $("artIn").value = ""; $("artIn").click(); } });
+$("artIn").onchange = e => addArt(e.target.files[0]);
+$("bigArt").addEventListener("dragover", e => { e.preventDefault(); $("bigArt").classList.add("drag"); });
+$("bigArt").addEventListener("dragleave", () => $("bigArt").classList.remove("drag"));
+$("bigArt").addEventListener("drop", e => { e.preventDefault(); $("bigArt").classList.remove("drag"); addArt(e.dataTransfer.files[0]); });
+document.addEventListener("paste", e => {
+  if (S.view !== "intro" || e.target.closest("input")) return;
+  const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"))?.getAsFile();
+  if (f) { e.preventDefault(); addArt(f); }
+});
+
+// ---------- settings ----------
+$("settingsBtn").onclick = () => { $("keyIn").value = apiKey(); $("setMsg").textContent = ""; $("settings").showModal(); };
+$("saveKey").onclick = () => { try { localStorage.setItem(K_KEY, $("keyIn").value.trim()); } catch (e) {} if (S.view === "intro") openIntro(); };
+$("exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify({ results }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cover-hunt-results.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("importIn").onchange = async e => {
+  try { const j = JSON.parse(await e.target.files[0].text()); if (j && j.results) { results = j.results; saveResults(); renderShelf(); $("setMsg").textContent = "Imported."; } }
+  catch (err) { $("setMsg").textContent = "That file couldn't be read."; }
+};
+
+// ---------- boot ----------
+(async () => {
+  await artLoadAll();
+  renderShelf();
+  if (S.view === "play" && cov() && S.drop) enterPlay();
+  else if (S.view === "result" && cov() && results[S.coverId]) openResult();
+  else if (S.view === "intro" && cov()) openIntro();
+  else goShelf();
+  if (!apiKey()) $("settings").showModal();
+})();
+})();
