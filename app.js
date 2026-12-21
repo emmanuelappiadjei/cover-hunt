@@ -110,8 +110,25 @@ function openIntro() {
   show("intro");
 }
 
+// ---------- Google Maps JavaScript API (full Street View that reports where you are) ----------
+let mapsPromise = null, mapsFailed = false;
+window.gm_authFailure = () => { mapsFailed = true; svError("Google refused the key for Street View. In Google Cloud, enable the Maps JavaScript API for this key and allow this site's address."); };
+function loadMaps() {
+  if (window.google?.maps?.StreetViewPanorama) return Promise.resolve();
+  if (mapsPromise) return mapsPromise;
+  mapsPromise = new Promise((res, rej) => {
+    window.__chMapsReady = () => res();
+    const s = document.createElement("script");
+    s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey()) + "&v=weekly&callback=__chMapsReady";
+    s.async = true; s.onerror = () => { mapsPromise = null; rej(new Error("load")); };
+    document.head.appendChild(s);
+  });
+  return mapsPromise;
+}
+function svError(msg) { $("svErr").textContent = msg; $("svErr").hidden = false; }
+
 // ---------- play ----------
-let gmap = null, pin = null, tick = null;
+let gmap = null, pin = null, tick = null, pano = null;
 function startTimer() { clearInterval(tick); const up = () => $("timer").textContent = fmtT((Date.now() - S.start) / 1000); up(); tick = setInterval(up, 1000); }
 function setupGuessMap(c) {
   if (!gmap) {
@@ -126,41 +143,67 @@ function setupGuessMap(c) {
   }
   if (pin) { pin.remove(); pin = null; }
   // Map starts centred on the neighborhood, not the exact spot.
-  const ctr = offset(c.lat, c.lng, 400 + Math.random() * 500, Math.random() * 2 * Math.PI);
-  gmap.setView(ctr, 14);
+  if (!S.mapCtr) { S.mapCtr = offset(c.lat, c.lng, 400 + Math.random() * 500, Math.random() * 2 * Math.PI); saveState(); }
+  gmap.setView(S.mapCtr, 14);
   if (S.pin) { pin = L.circleMarker(S.pin, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap); $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess"; }
   else { $("guessBtn").disabled = true; $("guessBtn").textContent = "Place a pin to guess"; }
   setTimeout(() => gmap.invalidateSize(), 50);
+}
+function setPano(pos, heading) {
+  S.pos = pos; saveState();
+  if (pano) { pano.setPosition({ lat: pos[0], lng: pos[1] }); pano.setPov({ heading: heading ?? 0, pitch: 0 }); return; }
+  if (mapsFailed) { $("svFrame").hidden = false; $("svFrame").src = embed(pos[0], pos[1], heading); return; }
+  loadMaps().then(() => {
+    if (mapsFailed) return;
+    pano = new google.maps.StreetViewPanorama($("svPano"), {
+      position: { lat: S.pos[0], lng: S.pos[1] }, pov: { heading: heading ?? 0, pitch: 0 },
+      addressControl: false, showRoadLabels: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false
+    });
+    pano.addListener("position_changed", () => { const p = pano.getPosition(); if (p) { S.pos = [p.lat(), p.lng()]; saveState(); } });
+    pano.addListener("status_changed", () => { $("noSv").hidden = pano.getStatus() === "OK"; });
+    $("lockBtn").disabled = false;
+  }).catch(() => {
+    mapsFailed = true;
+    svError("Couldn't load full Street View, so \"Lock in here\" is off. In Google Cloud, enable the Maps JavaScript API for your key. You can still guess on the map.");
+    $("lockBtn").disabled = true; $("svFrame").hidden = false; $("svFrame").src = embed(pos[0], pos[1], heading);
+  });
 }
 function enterPlay() {
   const c = cov();
   $("chipTitle").textContent = c.title; $("chipArtist").textContent = c.artist;
   $("chipArt").innerHTML = artHTML(c.id, c.title);
-  $("svFrame").src = embed(S.drop[0], S.drop[1], Math.random() * 360);
-  $("noSv").hidden = !!S.snapped;
-  show("play"); setupGuessMap(c); startTimer();
+  $("svErr").hidden = true; $("noSv").hidden = true; $("lockBtn").disabled = !pano;
+  closePins();
+  show("play"); setPano(S.pos || S.drop, S.heading ?? Math.random() * 360); startTimer();
 }
+function closePins() { $("pinWrap").hidden = true; $("guessBox").classList.remove("open"); $("pinToggle").textContent = "Guess on the map instead"; $("pinToggle").setAttribute("aria-expanded", "false"); }
+$("pinToggle").onclick = () => {
+  if (!$("pinWrap").hidden) { closePins(); return; }
+  $("pinWrap").hidden = false; $("guessBox").classList.add("open"); $("pinToggle").textContent = "Hide map"; $("pinToggle").setAttribute("aria-expanded", "true");
+  setupGuessMap(cov());
+};
+$("lockBtn").onclick = () => { if (S.pos) finish(false, S.pos, "lock"); };
 $("dropBtn").onclick = async () => {
   if (!apiKey()) { $("settings").showModal(); return; }
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
   const d = await pickDrop(c, a, b);
-  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null });
+  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, heading: Math.random() * 360 });
   enterPlay();
 };
 $("redropBtn").onclick = async () => {
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   const d = await pickDrop(c, a, b); S.drop = d.point; S.snapped = d.snapped; saveState();
-  $("svFrame").src = embed(S.drop[0], S.drop[1], Math.random() * 360);
+  setPano(S.drop, Math.random() * 360);
 };
-function finish(gaveUp) {
+function finish(gaveUp, guess, mode) {
   clearInterval(tick);
-  const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0 };
-  if (!gaveUp) { r.guess = S.pin; r.meters = Math.round(dist(c.lat, c.lng, S.pin[0], S.pin[1])); r.score = score(r.meters); }
-  results[c.id] = r; saveResults(); S.pin = null; $("svFrame").src = "about:blank";
+  const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0, mode: mode || null };
+  if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = score(r.meters); }
+  results[c.id] = r; saveResults(); Object.assign(S, { pin: null, pos: null, mapCtr: null }); $("svFrame").src = "about:blank";
   openResult();
 }
-$("guessBtn").onclick = () => { if (S.pin) finish(false); };
+$("guessBtn").onclick = () => { if (S.pin) finish(false, S.pin, "pin"); };
 $("quitBtn").onclick = () => {
   if ($("quitBtn").dataset.sure) { finish(true); return; }
   $("quitBtn").dataset.sure = "1"; $("quitBtn").textContent = "Sure?";
@@ -176,7 +219,7 @@ function openResult() {
   $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
   $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>";
   const g = r.gaveUp ? r.drop : r.guess;
-  $("guessTag").textContent = r.gaveUp ? "Where I gave up" : "My guess";
+  $("guessTag").textContent = r.gaveUp ? "Where I gave up" : r.mode === "lock" ? "Where I locked in" : "My guess";
   $("guessFrame").src = apiKey() ? embed(g[0], g[1], 0) : "about:blank";
   $("realFrame").src = apiKey() ? embed(c.lat, c.lng, c.heading) : "about:blank";
   $("realLink").href = gmaps(c.lat, c.lng);

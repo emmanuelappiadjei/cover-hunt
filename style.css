@@ -61,13 +61,18 @@ input,select{font:16px Barlow,sans-serif;min-height:46px;padding:8px 12px;border
 .chip b{display:block;font-family:Anton,sans-serif;font-weight:400;font-size:20px;text-transform:uppercase;line-height:1}
 .chip span{font-size:14px;color:#a39d91}
 .timer{font-family:Anton,sans-serif;font-size:44px;line-height:1;background:var(--red);color:#fff;padding:6px 16px}
-.guess-box{position:absolute;right:14px;bottom:14px;width:320px;max-width:calc(100% - 28px);background:#111;padding:6px;transition:width .2s}
-.guess-box:hover,.guess-box:focus-within,.guess-box.open{width:min(560px,calc(100% - 28px))}
-.gmap{height:220px;transition:height .2s}
-.guess-box:hover .gmap,.guess-box:focus-within .gmap,.guess-box.open .gmap{height:min(380px,50vh)}
+.pano{position:absolute;inset:0}
+.sv-err{position:absolute;top:90px;left:14px;right:14px;max-width:560px;background:var(--red);color:#fff;padding:12px 14px;font-weight:700;z-index:2}
+.lock-box{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
+.lock{font-family:Anton,sans-serif;font-weight:400;font-size:24px;text-transform:uppercase;min-height:58px;padding:10px 30px;letter-spacing:.02em}
+button.dark{background:#111;color:#ece6d9;border-color:#111}
+.guess-box{position:absolute;right:14px;bottom:14px;width:300px;max-width:calc(100% - 28px);background:#111;padding:6px;z-index:2}
+.guess-box.open{width:min(520px,calc(100% - 28px))}
+.pin-toggle{width:100%;justify-content:center;background:#111;color:#ece6d9;border-color:#3a3833;min-height:42px;font-size:14px}
+.gmap{height:min(360px,45vh);margin-top:6px}
 .guess-actions{display:flex;gap:6px;margin-top:6px}
 .guess-actions button{flex:1;justify-content:center}
-.guess-actions .alt{color:#ece6d9;border-color:#ece6d9;flex:0 0 auto}
+@media(max-width:760px){.lock-box{bottom:auto;top:84px}}
 .no-sv{position:absolute;left:14px;bottom:14px;background:#111;color:#ece6d9;padding:12px 14px;max-width:300px}
 .no-sv p{margin:0 0 8px;font-size:14px}
 .no-sv button{background:#ece6d9;color:#111;border-color:#ece6d9}
