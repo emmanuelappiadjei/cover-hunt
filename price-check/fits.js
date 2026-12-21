@@ -50,6 +50,15 @@ window.SEED_FITS = [
   "id": "fit-002-kendrick-grammys",
   "pieces": [
    {
+    "kind": "Hat",
+    "name": "pgLang x Dodgers cap",
+    "brand": "pgLang x MLB",
+    "price": 50,
+    "status": "closest",
+    "note": "He wore a one-off denim version that was never sold. Priced at the regular pgLang Dodgers cap, resale.",
+    "source": "https://www.grailed.com/listings/34255064-kendrick-lamar-x-mlb-pglang-dodgers-hat-7-1-4"
+   },
+   {
     "brand": "Maison Margiela",
     "kind": "Jacket",
     "name": "Type II denim jacket",
@@ -66,6 +75,15 @@ window.SEED_FITS = [
     "price": 750,
     "source": "https://highsnobiety.com/en-kr/shop/product/maison-margiela-5-pocket-jeans-light-indigo",
     "status": "closest"
+   },
+   {
+    "kind": "Shoes",
+    "name": "Black leather loafers",
+    "brand": "Closest: Maison Margiela Ivy loafers",
+    "price": 1148,
+    "status": "estimate",
+    "note": "The loafers were never identified. Priced at Margiela's black Ivy penny loafers to match the rest of the look (full price).",
+    "source": "https://www.farfetch.com/bh/shopping/men/maison-margiela--item-21999126.aspx"
    }
   ],
   "year": "2025"
