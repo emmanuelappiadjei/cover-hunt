@@ -11,5 +11,15 @@ window.COVERS = [
     lat: 40.72050,
     lng: -73.98865,
     heading: 45
+  },
+  {
+    id: "abbey-road",
+    title: "Abbey Road",
+    artist: "The Beatles",
+    year: 1969,
+    clue: "A tree-lined road in a quiet London neighborhood, next to a famous recording studio. Look for the zebra crossing.",
+    lat: 51.532056,
+    lng: -0.177333,
+    heading: 330
   }
 ];
