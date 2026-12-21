@@ -25,3 +25,8 @@ Results are stored in your browser. Use **Settings → Export results** to back 
 ## Hosting
 
 GitHub Pages: repo **Settings → Pages → Deploy from a branch → `main` / root**.
+
+
+## Price Check
+
+Lives at `/price-check/`. Guess the price of each piece in a celeb fit. Add a photo of the fit by uploading, dropping or pasting a screenshot, or by pasting an image link. Photos and results are saved in your browser only. The starter fits are in `price-check/fits.js`, and that file includes the prices, so don't open it before you play.

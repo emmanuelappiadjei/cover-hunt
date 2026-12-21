@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price Check</title>
+<meta name="claude:search" content="A guessing game for celebrity outfits: see a famous fit piece by piece, type your guess for each item's price, then reveal the real price and see how close you got. Tracks accuracy, hits and total off for every fit, and lets you add new fits with prices and sources. Black, off-white and red, like a price tag.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ece6d9,#111);--ink:light-dark(#111,#ece6d9);--soft:light-dark(#5c574d,#a39d91);--red:#e4002b;--tile:light-dark(#111,#1d1c1a);--card:light-dark(#f6f1e6,#191816)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.display{font-family:Anton,Impact,sans-serif;font-weight:400;line-height:1.02;margin:0;text-transform:uppercase;letter-spacing:.01em}
+button,.btn{font:700 16px Barlow,sans-serif;min-height:46px;padding:10px 20px;border:2px solid var(--ink);border-radius:0;background:var(--ink);color:var(--bg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.alt,.btn.alt{background:transparent;color:var(--ink)}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+input,select{font:16px Barlow,sans-serif;min-height:46px;padding:8px 12px;border:2px solid var(--ink);border-radius:0;background:transparent;color:var(--ink);width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.lbl{display:block;font-weight:700;font-size:14px;color:var(--soft);margin:0 0 6px}
+.note{color:var(--soft);font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{border-bottom:2px solid var(--ink)}
+.bar .wrap{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;padding-block:16px 12px}
+.bar h1{font-size:clamp(40px,7vw,72px);cursor:pointer}.bar h1 span{color:var(--red)}
+.prac{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px;cursor:pointer;min-height:44px}
+.prac input{width:22px;height:22px;min-height:0;padding:0;accent-color:var(--red)}
+.ptag{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:12px;padding:2px 7px;margin-left:8px;vertical-align:middle}
+.tally{text-align:right}.tally .display{font-size:30px}.tally p{margin:0;color:var(--soft);font-size:14px}
+</style>
+<header class="bar"><div class="wrap">
+  <h1 id="home" title="All fits">Price<span>Check</span></h1>
+  <div style="display:flex;gap:16px;align-items:end;flex-wrap:wrap">
+    <label class="prac"><input type="checkbox" id="pracIn"> Practice mode</label>
+    <div class="tally"><div class="display" id="tally">—</div><p id="tallyNote">average accuracy</p></div>
+  </div>
+</div></header>
+
+<!-- SHELF -->
+<style>
+#shelf{padding:26px 18px 56px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.head h2{font-size:clamp(30px,4vw,44px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:22px}
+.tile{all:unset;cursor:pointer;display:block}
+.pic{aspect-ratio:4/5;background:var(--tile);color:#ece6d9;position:relative;overflow:hidden;display:grid;align-content:end;padding:16px}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pic .ph{font-family:Anton,sans-serif;font-size:28px;line-height:1;text-transform:uppercase;position:relative}
+.tag{position:absolute;top:12px;left:12px;z-index:1;background:#ece6d9;color:#111;font-weight:700;font-size:13px;padding:3px 8px}
+.tag.done{background:var(--red);color:#fff}
+.tile h3{font-size:22px;margin-top:10px}.tile .meta{color:var(--soft);font-size:15px}
+.add{all:unset;cursor:pointer;border:2px dashed var(--soft);display:grid;place-items:center;aspect-ratio:4/5;color:var(--soft);font-weight:700;text-align:center;padding:16px}
+.add:hover{color:var(--ink);border-color:var(--ink)}
+</style>
+<main id="shelf" class="wrap">
+  <div class="head"><h2>The fits</h2><p class="note" style="margin:0">Guess each piece. See how close you get.</p></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<!-- PLAY -->
+<style>
+#play,#result{padding:0}
+.stage{position:relative;height:100dvh;max-height:1920px;aspect-ratio:9/16;max-width:100vw;margin:0 auto;overflow:hidden;background:#111;color:#ece6d9}
+.hero{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:18px}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero .ph{font-family:Anton,sans-serif;font-size:40px;line-height:1;text-transform:uppercase;margin-bottom:12px}
+.hero .chg{position:absolute;top:50%;right:10px;z-index:1;min-height:34px;padding:4px 10px;font-size:13px;background:rgba(17,17,17,.7);color:#ece6d9;border-color:transparent}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.65) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 48%,rgba(0,0,0,.85) 72%)}
+.shade.full{background:rgba(10,10,10,.82)}
+.top{position:absolute;top:0;left:0;right:0;padding:12px 14px;display:grid;gap:8px;z-index:2}
+.back{all:unset;cursor:pointer;font-weight:700;color:var(--soft);min-height:36px;line-height:36px;font-size:14px}
+.back.light,.lbl.light{color:#cfc8ba}
+.who h2{font-size:clamp(28px,4.4dvh,44px)}.who p{margin:2px 0 0;font-weight:500;color:#cfc8ba;font-size:15px}
+.prog{display:flex;gap:5px}.prog i{flex:1;height:5px;background:#ece6d9;opacity:.3}.prog i.on{background:var(--red);opacity:1}.prog i.dn{background:#ece6d9;opacity:1}
+.piece{position:absolute;left:12px;right:12px;bottom:12px;z-index:2;background:rgba(17,17,17,.92);border:2px solid #ece6d9;padding:14px}
+.piece .kind{font-weight:700;color:#cfc8ba;font-size:13px}
+.piece h3{font-size:clamp(24px,3.6dvh,36px);margin:2px 0}
+.piece .brand{font-weight:700;font-size:17px;color:var(--red)}
+.guess{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border:2px solid #ece6d9;margin-top:12px;background:#111}
+.guess span{font-family:Anton,sans-serif;font-size:32px;padding:0 4px 0 12px}
+.guess input{border:0;color:#ece6d9;font:400 34px Anton,sans-serif;min-height:58px;padding:2px 8px 2px 0}
+.guess button{min-height:58px;border:0;font-family:Anton,sans-serif;font-weight:400;font-size:22px;text-transform:uppercase;padding:0 18px}
+.reveal{margin-top:10px;display:grid;gap:6px}
+.rv-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.price{font-family:Anton,sans-serif;font-size:clamp(48px,7.5dvh,80px);line-height:1}
+.price.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(1.8);opacity:0}100%{transform:scale(1);opacity:1}}
+.verdict{display:inline-block;color:#fff;font-family:Anton,sans-serif;font-size:24px;text-transform:uppercase;padding:4px 12px;transform:rotate(-3deg)}
+.cmp{font-weight:700;font-size:17px}.cmp span{color:#cfc8ba;font-weight:500}
+.meta2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.status{font-weight:700;padding:1px 6px;border:2px solid currentColor}
+.src a{color:#cfc8ba}
+.reveal #nextBtn{background:#ece6d9;color:#111;border-color:#ece6d9;margin-top:4px}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+.link{all:unset;cursor:pointer;color:#cfc8ba;font-weight:700;font-size:14px;min-height:36px;line-height:36px}
+.link:hover{color:#ece6d9}
+/* results */
+.rcol{position:absolute;inset:0;z-index:2;padding:12px 16px 16px;display:grid;align-content:start;gap:12px;overflow:auto}
+.big{font-family:Anton,sans-serif;font-size:clamp(64px,11dvh,120px);line-height:.95}
+.sub{font-weight:700;font-size:16px}
+.totals{display:grid;grid-template-columns:1fr 1fr;border:2px solid #ece6d9}
+.totals div{padding:10px 12px}.totals div+div{border-left:2px solid #ece6d9}
+.totals b{display:block;font-family:Anton,sans-serif;font-weight:400;font-size:30px}
+.rs table{width:100%;border-collapse:collapse;font-size:15px}
+.rs th,.rs td{text-align:left;padding:8px 6px;border-bottom:1px solid rgba(236,230,217,.25)}
+.rs th{font-size:12px;color:#cfc8ba}
+.rs td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.rs .alt.light{color:#ece6d9;border-color:#ece6d9}
+</style>
+<main id="play" hidden>
+  <div class="stage">
+    <div class="hero" id="hero"></div>
+    <div class="shade"></div>
+    <div class="top">
+      <button class="back light" data-home>← Fits</button>
+      <div class="who"><h2 id="pTitle"></h2><p id="pEvent"></p></div>
+      <div class="prog" id="prog"></div>
+    </div>
+    <div class="piece">
+      <div class="kind" id="kind"></div>
+      <h3 id="itemName"></h3>
+      <div class="brand" id="itemBrand"></div>
+      <div id="guessBox">
+        <div class="guess"><span>$</span><input id="guessIn" inputmode="numeric" placeholder="Your guess" autocomplete="off"><button class="red" id="lockBtn">Lock</button></div>
+        <div class="nav"><button class="link" id="prevBtn">← Previous piece</button></div>
+      </div>
+      <div class="reveal" id="reveal" hidden>
+        <div class="rv-row"><div class="price" id="realPrice"></div><div class="verdict" id="pVerdict"></div></div>
+        <div class="cmp" id="pCmp"></div>
+        <div class="meta2"><span class="status" id="pStatus"></span><span class="src" id="pSrc"></span></div>
+        <button id="nextBtn">Next piece</button>
+        <div class="nav"><button class="link" id="prevBtn2">← Previous piece</button><button class="link" id="redoBtn">Change my guess</button></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- RESULT -->
+
+<main id="result" hidden>
+  <div class="stage rs">
+    <div class="hero" id="rHero"></div>
+    <div class="shade full"></div>
+    <div class="rcol">
+      <button class="back light" data-home>← Fits</button>
+      <div class="who"><h2 id="rTitle"></h2><p id="rEvent"></p></div>
+      <div><div class="lbl light">Total accuracy</div><div class="big" id="rAcc"></div><div class="sub" id="rSub"></div></div>
+      <div class="totals"><div><span class="lbl light">My guess</span><b id="rGuess"></b></div><div><span class="lbl light">Real total</span><b id="rReal"></b></div></div>
+      <table><thead><tr><th>Piece</th><th>Guess</th><th>Real</th><th>Acc.</th></tr></thead><tbody id="rRows"></tbody></table>
+      <div class="row"><button class="red" id="againBtn">Play again</button><button class="alt light" id="editBtn2">Edit fit</button></div>
+    </div>
+  </div>
+</main>
+
+<!-- EDITOR -->
+<style>
+#editor{padding:20px 14px 56px}
+.pc{border:2px solid var(--ink);padding:12px;display:grid;gap:8px;background:var(--card)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.danger{all:unset;cursor:pointer;color:var(--red);font-weight:700;font-size:14px;min-height:36px}
+</style>
+<main id="editor" hidden>
+  <div class="col">
+    <button class="back" data-home>← All fits</button>
+    <h2 style="font-size:40px" id="eHead">New fit</h2>
+    <label class="lbl" for="eCeleb">Who</label><input id="eCeleb" placeholder="Kendrick Lamar">
+    <label class="lbl" for="eEvent">Event</label><input id="eEvent" placeholder="Super Bowl LIX halftime show">
+    <label class="lbl" for="eYear">Year</label><input id="eYear" inputmode="numeric" placeholder="2025">
+    <div class="lbl" style="margin-top:8px">Pieces</div>
+    <div id="ePieces" style="display:grid;gap:10px"></div>
+    <button class="alt" id="addPiece">+ Add piece</button>
+    <div class="row"><button class="red" id="saveFit" style="flex:1">Save fit</button></div>
+    <p class="note" id="eMsg"></p>
+    <button class="danger" id="delFit" hidden>Delete this fit</button>
+  </div>
+</main>
+
+<input type="file" id="fileIn" accept="image/*" hidden>
+
+<script src="fits.js?v=1"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => "$" + Math.round(n).toLocaleString();
+const safeUrl = u => /^https:\/\//i.test(u || "") ? u : "";
+const STATUS = { confirmed: "Confirmed price", closest: "Closest match", estimate: "Estimate" };
+
+let fits = [], urls = {}, S = { view: "shelf", id: null, i: 0, guesses: [], revealed: false };
+const LS = "pricecheck.fits.v1", LSP = "pricecheck.practice";
+const practice = () => { try { return localStorage.getItem(LSP) === "1"; } catch (e) { return false; } };
+const loadLocal = () => {
+  let loc = []; try { loc = JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) {}
+  const seed = (window.SEED_FITS || []).map(f => JSON.parse(JSON.stringify(f)));
+  const byId = new Map(loc.map(f => [f.id, f]));
+  fits = seed.map(f => { const l = byId.get(f.id); byId.delete(f.id); if (!l) return f; if (l.edited) return l; return Object.assign(f, { result: l.result, photo: l.photo }); })
+    .concat([...byId.values()].filter(f => !f.deleted)).filter(f => !(loc.find(l => l.id === f.id && l.deleted)));
+};
+const IDB = () => new Promise((ok, no) => { const r = indexedDB.open("pricecheck", 1); r.onupgradeneeded = () => r.result.createObjectStore("photos"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idbGet = async k => { const d = await IDB(); return new Promise(ok => { const q = d.transaction("photos").objectStore("photos").get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); };
+const idbPut = async (k, v) => { const d = await IDB(); return new Promise((ok, no) => { const t = d.transaction("photos", "readwrite"); t.objectStore("photos").put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); };
+async function loadPhotos() { for (const f of fits) if (f.photo && f.photo.startsWith("idb:") && !urls[f.photo]) { try { const b = await idbGet(f.photo); if (b) urls[f.photo] = URL.createObjectURL(b); } catch (e) {} } }
+const saveLocal = () => { try { const del = JSON.parse(localStorage.getItem(LS) || "[]").filter(f => f.deleted); localStorage.setItem(LS, JSON.stringify(fits.concat(del))); } catch (e) {} };
+const fit = () => fits.find(f => f.id === S.id);
+const img = f => !f || !f.photo ? "" : /^https:\/\//i.test(f.photo) ? f.photo : (urls[f.photo] || "");
+async function persist(f) { saveLocal(); }
+
+function verdict(g, p) {
+  const off = Math.abs(g - p) / p;
+  if (off <= 0.05) return { t: "Nailed it", c: "#c9a227" };
+  if (off <= 0.15) return { t: "So close", c: "#e4002b" };
+  if (off <= 0.25) return { t: "Close", c: "#ff6a1f" };
+  if (off <= 0.5) return { t: "Not bad", c: "#1f9a5c" };
+  if (off <= 1) return { t: "Off", c: "#2f6fe4" };
+  return { t: "Way off", c: "#2a2926" };
+}
+const accOf = (g, p) => Math.max(0, Math.round(100 - Math.abs(g - p) / p * 100));
+
+function show(v) { S.view = v; ["shelf", "play", "result", "editor"].forEach(x => $(x).hidden = x !== v); document.querySelector(".bar").hidden = v === "play" || v === "result"; document.body.style.background = v === "play" || v === "result" ? "#111" : ""; window.scrollTo(0, 0); snap(); }
+
+// ---------- shelf ----------
+function renderShelf() {
+  $("grid").innerHTML = fits.map(f => {
+    const r = f.result, u = img(f);
+    return '<button class="tile" data-id="' + esc(f.id) + '"><div class="pic">' + (u ? '<img alt="" src="' + esc(u) + '">' : '<div class="ph">' + esc(f.celeb) + '</div>') +
+      (r ? '<span class="tag done">' + r.acc + '% accurate</span>' : '<span class="tag">Not played</span>') +
+      '</div><h3>' + esc(f.celeb) + '</h3><div class="meta">' + esc(f.event) + (f.year ? ' · ' + esc(f.year) : '') + ' · ' + (f.pieces || []).length + ' pieces</div></button>';
+  }).join("") + '<button class="add" id="addFit">+ Add a fit</button>';
+  const played = fits.filter(f => f.result);
+  $("pracIn").checked = practice();
+  $("tally").textContent = played.length ? Math.round(played.reduce((a, f) => a + f.result.acc, 0) / played.length) + "%" : "—";
+  $("tallyNote").textContent = played.length ? "average accuracy · " + played.length + " played" : "average accuracy";
+}
+$("grid").addEventListener("click", e => {
+  if (e.target.closest("#addFit")) { openEditor(null); return; }
+  const t = e.target.closest(".tile"); if (!t) return;
+  S.id = t.dataset.id; const f = fit();
+  if (f.result && !practice()) openResult(); else startPlay();
+});
+$("pracIn").onchange = e => { try { localStorage.setItem(LSP, e.target.checked ? "1" : "0"); } catch (er) {} renderShelf(); };
+document.addEventListener("click", e => { if (e.target.closest("[data-home]")) goHome(); });
+$("home").onclick = goHome;
+function goHome() { renderShelf(); show("shelf"); }
+
+// ---------- play ----------
+function heroHTML(f) {
+  const u = img(f);
+  return u ? '<img alt="' + esc(f.celeb) + ' outfit" src="' + esc(u) + '">' + '<button class="chg" data-photo>Change photo</button>'
+    : '<div><div class="ph">' + esc(f.celeb) + '</div>' + '<button class="alt" style="color:#ece6d9;border-color:#ece6d9" data-photo>Add a photo of the fit</button> <button class="alt" style="color:#ece6d9;border-color:#ece6d9" data-link>Use an image link</button><p class="note" style="color:#a39d91">or paste / drop a screenshot here</p>' + '</div>';
+}
+function startPlay() { S.i = 0; S.guesses = []; S.revealed = false; S.revealedUpTo = -1; renderPlay(); show("play"); }
+function renderPlay() {
+  const f = fit(), p = f.pieces[S.i];
+  $("hero").innerHTML = heroHTML(f);
+  $("pTitle").textContent = f.celeb; $("pEvent").innerHTML = esc(f.event + (f.year ? " · " + f.year : "")) + (practice() ? '<span class="ptag">Practice</span>' : "");
+  $("prevBtn").hidden = S.i === 0; $("prevBtn2").hidden = S.i === 0;
+  $("prog").innerHTML = f.pieces.map((_, k) => '<i class="' + (k < S.i ? "dn" : k === S.i ? "on" : "") + '"></i>').join("");
+  $("kind").textContent = "Piece " + (S.i + 1) + " of " + f.pieces.length + (p.kind ? " · " + p.kind : "");
+  $("itemName").textContent = p.name; $("itemBrand").textContent = p.brand || "";
+  $("guessBox").hidden = S.revealed; $("reveal").hidden = !S.revealed;
+  if (!S.revealed) { $("guessIn").value = ""; setTimeout(() => $("guessIn").focus(), 50); }
+  else showReveal(false);
+}
+function showReveal(anim) {
+  const f = fit(), p = f.pieces[S.i], g = S.guesses[S.i], v = verdict(g, p.price);
+  $("realPrice").textContent = money(p.price);
+  if (anim) { $("realPrice").classList.remove("pop"); void $("realPrice").offsetWidth; $("realPrice").classList.add("pop"); }
+  $("pVerdict").textContent = v.t; $("pVerdict").style.background = v.c;
+  const d = g - p.price;
+  $("pCmp").innerHTML = "<span>You said</span> " + esc(money(g)) + " · " + (d === 0 ? "exact" : esc(money(Math.abs(d))) + (d > 0 ? " too high" : " too low"));
+  $("pStatus").textContent = STATUS[p.status] || STATUS.confirmed;
+  $("pStatus").style.color = p.status === "confirmed" || !p.status ? "var(--ink)" : "var(--red)";
+  $("pSrc").innerHTML = (p.note ? esc(p.note) + " " : "") + (safeUrl(p.source) ? '<a href="' + esc(p.source) + '" target="_blank" rel="noopener">Source ↗</a>' : "");
+  $("nextBtn").textContent = S.i < f.pieces.length - 1 ? "Next piece" : "See my total";
+}
+$("lockBtn").onclick = () => {
+  const g = parseFloat(String($("guessIn").value).replace(/[^0-9.]/g, ""));
+  if (!(g >= 0)) { $("guessIn").focus(); return; }
+  S.guesses[S.i] = g; S.revealed = true; S.revealedUpTo = Math.max(S.revealedUpTo ?? -1, S.i); $("guessBox").hidden = true; $("reveal").hidden = false; showReveal(true); snap();
+};
+$("guessIn").addEventListener("keydown", e => { if (e.key === "Enter") $("lockBtn").click(); });
+function goPrev() { if (S.i > 0) { S.i--; S.revealed = false; renderPlay(); $("guessIn").value = S.guesses[S.i] ?? ""; snap(); } }
+$("prevBtn").onclick = goPrev; $("prevBtn2").onclick = goPrev;
+$("redoBtn").onclick = () => { S.revealed = false; renderPlay(); $("guessIn").value = S.guesses[S.i] ?? ""; snap(); };
+$("nextBtn").onclick = () => { const f = fit(); if (S.i < f.pieces.length - 1) { S.i++; S.revealed = S.guesses[S.i] != null && S.revealedUpTo >= S.i; renderPlay(); snap(); } else finish(); };
+
+function finish() {
+  const f = fit(), G = S.guesses.reduce((a, b) => a + b, 0), P = f.pieces.reduce((a, p) => a + p.price, 0);
+  const r = { at: Date.now(), guesses: S.guesses.slice(), total: G, real: P, acc: accOf(G, P), hits: f.pieces.filter((p, k) => Math.abs(S.guesses[k] - p.price) / p.price <= 0.25).length };
+  if (practice()) { S.pr = r; S.prId = f.id; openResult(); return; }
+  f.result = r; persist(f); openResult();
+}
+function openResult() {
+  const f = fit(), r = practice() && S.prId === f.id && S.pr ? S.pr : f.result;
+  const ru = img(f); $("rHero").innerHTML = ru ? '<img alt="" src="' + esc(ru) + '">' : "";
+  $("rTitle").textContent = f.celeb; $("rEvent").innerHTML = esc(f.event + (f.year ? " · " + f.year : "")) + (practice() ? '<span class="ptag">Practice · not saved</span>' : "");
+  $("rAcc").textContent = r.acc + "%";
+  const d = r.total - r.real;
+  $("rSub").textContent = (d === 0 ? "Exact total" : money(Math.abs(d)) + (d > 0 ? " too high" : " too low")) + " · " + r.hits + " of " + f.pieces.length + " pieces within 25%";
+  $("rGuess").textContent = money(r.total); $("rReal").textContent = money(r.real);
+  $("rRows").innerHTML = f.pieces.map((p, k) => { const g = r.guesses[k], v = verdict(g, p.price); return "<tr><td><span class=\"dot\" style=\"background:" + v.c + "\"></span>" + esc(p.name) + "</td><td class=\"n\">" + esc(money(g)) + "</td><td class=\"n\">" + esc(money(p.price)) + "</td><td class=\"n\">" + accOf(g, p.price) + "%</td></tr>"; }).join("");
+  show("result");
+}
+$("againBtn").onclick = startPlay;
+$("editBtn2").onclick = () => openEditor(fit());
+
+// ---------- photo ----------
+async function addPhoto(file) {
+  const f = fit(); if (!file || !/^image\//.test(file.type) || !f) return;
+  const k = "idb:" + f.id + "-" + Date.now();
+  try { await idbPut(k, file); urls[k] = URL.createObjectURL(file); f.photo = k; await persist(f); renderPlay(); } catch (e) { alert("Couldn't save that photo in this browser."); }
+}
+$("hero").addEventListener("click", e => {
+  if (e.target.closest("[data-photo]")) { $("fileIn").value = ""; $("fileIn").click(); }
+  if (e.target.closest("[data-link]")) { const u = (prompt("Paste a direct image link (https://…jpg/png/webp)") || "").trim(); const f = fit(); if (f && /^https:\/\//i.test(u)) { f.photo = u; persist(f); renderPlay(); } }
+});
+$("fileIn").onchange = e => addPhoto(e.target.files[0]);
+$("hero").addEventListener("dragover", e => e.preventDefault());
+$("hero").addEventListener("drop", e => { e.preventDefault(); addPhoto(e.dataTransfer.files[0]); });
+document.addEventListener("paste", e => { if (S.view !== "play" || e.target.closest("input")) return; const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"))?.getAsFile(); if (f) { e.preventDefault(); addPhoto(f); } });
+
+// ---------- editor ----------
+let editing = null;
+function pieceRow(p) {
+  return '<div class="pc"><div class="two"><input data-k="kind" placeholder="Type (Jacket)" value="' + esc(p.kind) + '"><input data-k="price" inputmode="decimal" placeholder="Price $" value="' + esc(p.price ?? "") + '"></div>' +
+    '<input data-k="name" placeholder="Item name" value="' + esc(p.name) + '"><input data-k="brand" placeholder="Brand" value="' + esc(p.brand) + '">' +
+    '<div class="two"><select data-k="status">' + Object.keys(STATUS).map(s => '<option value="' + s + '"' + (p.status === s ? " selected" : "") + '>' + STATUS[s] + '</option>').join("") + '</select><input data-k="source" placeholder="Source link" value="' + esc(p.source) + '"></div>' +
+    '<input data-k="note" placeholder="Note (optional)" value="' + esc(p.note) + '"><button class="danger" data-rm>Remove piece</button></div>';
+}
+function openEditor(f) {
+  editing = f ? f.id : null;
+  $("eHead").textContent = f ? "Edit fit" : "New fit";
+  $("eCeleb").value = f ? f.celeb : ""; $("eEvent").value = f ? f.event : ""; $("eYear").value = f ? (f.year || "") : "";
+  $("ePieces").innerHTML = (f ? f.pieces : [{}, {}]).map(pieceRow).join("");
+  $("delFit").hidden = !f; $("eMsg").textContent = ""; show("editor");
+}
+$("addPiece").onclick = () => $("ePieces").insertAdjacentHTML("beforeend", pieceRow({}));
+$("ePieces").addEventListener("click", e => { if (e.target.closest("[data-rm]")) e.target.closest(".pc").remove(); });
+$("saveFit").onclick = async () => {
+  const pieces = [...$("ePieces").querySelectorAll(".pc")].map(el => { const o = {}; el.querySelectorAll("[data-k]").forEach(i => o[i.dataset.k] = i.value.trim()); o.price = parseFloat(String(o.price).replace(/[^0-9.]/g, "")); return o; }).filter(p => p.name && p.price > 0);
+  const celeb = $("eCeleb").value.trim();
+  if (!celeb || !pieces.length) { $("eMsg").textContent = "Add who it is and at least one piece with a name and price."; return; }
+  let f = editing && fits.find(x => x.id === editing);
+  if (!f) { f = { id: "fit-" + Date.now() }; fits.push(f); }
+  Object.assign(f, { edited: true, celeb, event: $("eEvent").value.trim(), year: $("eYear").value.trim(), pieces });
+  delete f.result; await persist(f); S.id = f.id; startPlay();
+};
+$("delFit").onclick = async () => {
+  const b = $("delFit");
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again to delete for good"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Delete this fit"; }, 3000); return; }
+  const isSeed = (window.SEED_FITS || []).some(x => x.id === editing);
+  fits = fits.filter(x => x.id !== editing); saveLocal();
+  if (isSeed) { try { const l = JSON.parse(localStorage.getItem(LS) || "[]"); l.push({ id: editing, deleted: true }); localStorage.setItem(LS, JSON.stringify(l)); } catch (e) {} }
+  goHome();
+};
+
+// ---------- boot ----------
+function snap() {}
+(async () => { loadLocal(); await loadPhotos(); goHome(); })();
+}
+</script>
+</body>
+</html>
