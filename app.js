@@ -421,7 +421,7 @@ function openResult() {
   $("againBtn").hidden = false; $("redoBox").hidden = true;
   $("miniArt").innerHTML = artHTML(c.id, c.title);
   $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
-  $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
+  $("rVerdict").textContent = verdict(r);
   $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>" + (r.hints ? "<div><span>Hints</span>" + r.hints + " (−" + esc(hintCost(r.hints).toLocaleString()) + ")</div>" : "") + (r.hc ? "<div><span>Hot/Cold</span>" + r.hc + "× (−" + esc(hcCostOf(r.hc).toLocaleString()) + ")</div>" : "");
   const g = r.gaveUp ? r.drop : r.guess;
   $("guessTag").textContent = r.gaveUp ? "Where I gave up" : r.mode === "lock" ? "Where I locked in" : "My guess";
@@ -430,6 +430,7 @@ function openResult() {
   $("realLink").href = gmaps(c.lat, c.lng);
   $("redoBox").innerHTML = '<button class="redo" id="redoBtn">Redo this cover</button>';
   show("result");
+  playReveal(r);
   if (!rmap) {
     rmap = L.map("resMap", { scrollWheelZoom: false });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(rmap);
@@ -445,6 +446,40 @@ function openResult() {
   L.circleMarker(real, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(rmap).bindTooltip("Real spot", { permanent: true, direction: "bottom" });
   setTimeout(() => { rmap.invalidateSize(); rmap.fitBounds(L.latLngBounds(pts).pad(0.25)); }, 60);
 }
+// ---------- vertical reveal ----------
+const reduced = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function verdict(r) {
+  if (r.gaveUp) return "Gave up";
+  const m = r.meters;
+  return m <= 15 ? "Dead on" : m <= 50 ? "So close" : m <= 150 ? "Right area" : m <= 400 ? "Not quite" : "Way off";
+}
+let revealTimers = [];
+function playReveal(r) {
+  revealTimers.forEach(clearTimeout); revealTimers = [];
+  const reel = $("reel"), at = (ms, fn) => revealTimers.push(setTimeout(fn, ms));
+  const finalDist = () => { $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>"; };
+  if (reduced()) { reel.className = "reel s1 s2 s3 s4 s5 s6"; finalDist(); return; }
+  reel.className = "reel hide";
+  $("rDist").innerHTML = r.gaveUp ? "" : "0 m <small>away</small>";
+  at(150, () => reel.classList.add("s1"));
+  if (r.gaveUp) at(400, finalDist);
+  else at(400, () => {
+    const t0 = performance.now(), dur = 1700, end = r.meters;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = end * e;
+      $("rDist").innerHTML = esc(fmtD(v)) + " <small>away</small>";
+      if (k < 1) requestAnimationFrame(step); else finalDist();
+    };
+    requestAnimationFrame(step);
+  });
+  at(2300, () => reel.classList.add("s2"));
+  at(2900, () => reel.classList.add("s3"));
+  at(3700, () => { reel.classList.add("s4"); $("reel").querySelector(".vs-mid").classList.remove("pop"); void $("reel").offsetWidth; $("reel").querySelector(".vs-mid").classList.add("pop"); });
+  at(4100, () => reel.classList.add("s5"));
+  at(5000, () => { reel.classList.add("s6"); if (rmap) rmap.invalidateSize(); });
+}
+$("replayBtn").onclick = () => { const r = resOf(S.coverId); if (r) { window.scrollTo(0, 0); playReveal(r); } };
+
 $("redoBox").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "redoBtn") $("redoBox").innerHTML = '<p class="note" style="margin:10px 0 6px">Erase this result and play the cover again?</p><div class="row" style="margin-top:0"><button class="red" id="redoYes">Erase and replay</button><button class="alt" id="redoNo">Keep it</button></div>';

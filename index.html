@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -113,30 +113,27 @@
 </section>
 
 <!-- RESULT -->
-<main id="result" class="wrap view" hidden>
-  <div class="res-top">
-    <div class="mini" id="miniArt"></div>
-    <div>
-      <p class="lbl" id="resTitle"></p>
-      <div class="dist" id="rDist"></div>
-      <div class="stats" id="rStats"></div>
+<main id="result" class="view result" hidden>
+  <div class="reel" id="reel">
+    <div class="r-head st st1">
+      <div class="mini" id="miniArt"></div>
+      <div><p class="lbl" id="resTitle"></p><p class="r-verdict" id="rVerdict"></p></div>
     </div>
+    <div class="r-dist st st1"><div class="dist" id="rDist"></div></div>
+    <div class="stats st st2" id="rStats"></div>
+    <figure class="pane st st3"><span class="tag" id="guessTag">My guess</span><iframe id="guessFrame" title="Street View at my guess" referrerpolicy="no-referrer-when-downgrade"></iframe></figure>
+    <div class="vs-mid st st4">VS</div>
+    <figure class="pane real st st5"><span class="tag">The real spot</span><iframe id="realFrame" title="Street View at the real spot" referrerpolicy="no-referrer-when-downgrade"></iframe></figure>
+    <div id="resMap" class="rmap st st6"></div>
   </div>
-  <div class="vs">
-    <figure class="pane"><span class="tag" id="guessTag">My guess</span><iframe id="guessFrame" title="Street View at my guess" referrerpolicy="no-referrer-when-downgrade"></iframe></figure>
-    <div class="vs-mid">VS</div>
-    <figure class="pane real"><span class="tag">The real spot</span><iframe id="realFrame" title="Street View at the real spot" referrerpolicy="no-referrer-when-downgrade"></iframe></figure>
-  </div>
-  <div class="res-lower">
-    <div id="resMap" class="rmap"></div>
-    <div>
-      <div class="row">
-        <button class="red" id="againBtn" hidden>Try again</button>
-        <a class="btn alt" id="realLink" target="_blank" rel="noopener">Open real spot in Google Maps ↗</a>
-        <button data-home>Back to covers</button>
-      </div>
-      <div id="redoBox"><button class="redo" id="redoBtn">Redo this cover</button></div>
+  <div class="r-actions">
+    <div class="row">
+      <button class="red" id="againBtn" hidden>Try again</button>
+      <button class="alt" id="replayBtn">Replay reveal</button>
+      <a class="btn alt" id="realLink" target="_blank" rel="noopener">Real spot in Google Maps ↗</a>
+      <button data-home>Back to covers</button>
     </div>
+    <div id="redoBox"><button class="redo" id="redoBtn">Redo this cover</button></div>
   </div>
 </main>
 
@@ -167,7 +164,7 @@
 <input type="file" id="artIn" accept="image/*" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="covers.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="covers.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
