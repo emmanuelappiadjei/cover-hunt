@@ -191,6 +191,7 @@ function setPano(pos, heading, panoId) {
       lastOk = here; S.pos = here; S.curPano = pano.getPano(); saveState(); updateYou(); updateCompass(); hcStep();
     });
     pano.addListener("pov_changed", updateCompass);
+    pano.addListener("links_changed", () => { updateCompass(); if ((S.hints || 0) >= 1) renderHints(); });
     pano.addListener("status_changed", () => { $("noSv").hidden = pano.getStatus() === "OK"; });
     $("lockBtn").disabled = false;
   }).catch(() => {
@@ -236,15 +237,28 @@ function updateYou() {
 
 // ---------- compass ----------
 const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const dirName = h => DIRS[Math.round((((h % 360) + 360) % 360) / 45) % 8];
+const angDiff = (a, b) => { const d = (((a - b) % 360) + 540) % 360 - 180; return Math.abs(d); };
+const spin = (id, deg) => { $(id).style.transform = "rotate(" + deg + "deg)"; };
+// Best walkable direction: of the street links Street View offers from here, the one closest to the spot.
+function bestWay() {
+  const c = cov(), here = S.pos || S.drop; if (!c || !here) return null;
+  const crow = brg(here[0], here[1], c.lat, c.lng);
+  const links = (pano && pano.getLinks && pano.getLinks()) || [];
+  let best = null;
+  for (const l of links) { if (l && typeof l.heading === "number" && (!best || angDiff(l.heading, crow) < angDiff(best.heading, crow))) best = l; }
+  return { crow, walk: best ? best.heading : crow, hasLinks: !!best };
+}
 function updateCompass() {
   const h = pano ? (pano.getPov().heading || 0) : (S.heading || 0);
-  $("dial").setAttribute("transform", "rotate(" + (-h) + " 50 50)");
-  $("facing").textContent = "Facing " + DIRS[Math.round((((h % 360) + 360) % 360) / 45) % 8];
-  const c = cov(), here = S.pos || S.drop;
-  if ((S.hints || 0) >= 1 && c && here) {
-    $("needle").setAttribute("transform", "rotate(" + (brg(here[0], here[1], c.lat, c.lng) - h) + " 50 50)");
+  spin("dial", -h);
+  $("facing").textContent = "Facing " + dirName(h);
+  const w = (S.hints || 0) >= 1 ? bestWay() : null;
+  if (w) {
+    spin("needle", w.walk - h); spin("crow", w.crow - h);
     $("needle").setAttribute("visibility", "visible");
-  } else $("needle").setAttribute("visibility", "hidden");
+    $("crow").setAttribute("visibility", w.hasLinks && angDiff(w.walk, w.crow) > 10 ? "visible" : "hidden");
+  } else { $("needle").setAttribute("visibility", "hidden"); $("crow").setAttribute("visibility", "hidden"); }
 }
 
 // ---------- hot / cold meter ----------
@@ -330,7 +344,8 @@ function renderHints() {
   const br = brg(here[0], here[1], c.lat, c.lng);
   updateCompass();
   const d = dist(here[0], here[1], c.lat, c.lng), rounded = d < 100 ? "under 100 m" : "about " + fmtD(Math.round(d / 50) * 50);
-  const lines = ["It's to the " + compass(br) + " of you (red arrow on the compass)"];
+  const w = bestWay();
+  const lines = [w && w.hasLinks ? "Head " + compass(w.walk) + " along this street (red arrow). The spot itself is " + compass(br) + "." : "It's to the " + compass(br) + " of you (red arrow on the compass)"];
   if (n >= 2) lines.push("You're " + rounded + " away");
   if (n >= 3) lines.push("It's inside the circle on the map");
   $("hints").innerHTML = lines.map((l, i) => "<div>" + esc(l) + "<span>−" + HINTS[i].cost.toLocaleString() + "</span></div>").join("");
