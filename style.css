@@ -62,7 +62,7 @@ input,select{font:16px Barlow,sans-serif;min-height:46px;padding:8px 12px;border
 .chip b{display:block;font-family:Anton,sans-serif;font-weight:400;font-size:20px;text-transform:uppercase;line-height:1}
 .chip span{font-size:14px;color:#a39d91}
 .timer{font-family:Anton,sans-serif;font-size:44px;line-height:1;background:var(--red);color:#fff;padding:6px 16px}
-.pano{position:absolute;inset:0}
+.pano{position:absolute;inset:0;z-index:0}
 .sv-err{position:absolute;top:90px;left:14px;right:14px;max-width:560px;background:var(--red);color:#fff;padding:12px 14px;font-weight:700;z-index:2}
 .lock-box{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
 .lock{font-family:Anton,sans-serif;font-weight:400;font-size:24px;text-transform:uppercase;min-height:58px;padding:10px 30px;letter-spacing:.02em}
@@ -121,7 +121,7 @@ hr{border:0;border-top:2px solid var(--ink);margin:22px 0 16px}
 .tool{min-height:40px;padding:6px 12px;font-size:14px;background:#111;color:#ece6d9;border-color:#111}
 .tool[aria-pressed=true]{background:#ece6d9;color:#111;border-color:#ece6d9}
 .tool.sure{background:var(--red);border-color:var(--red);color:#fff}
-.ghost{z-index:2;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:min(80vh,80vw);width:auto;max-width:90vw;object-fit:contain;opacity:.5;pointer-events:none;z-index:1;outline:3px solid #ece6d9}
+.ghost{z-index:2;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:min(80vh,80vw);width:auto;max-width:90vw;object-fit:contain;opacity:.5;pointer-events:none;outline:3px solid #ece6d9}
 .ghost-ctl{pointer-events:auto;background:#111;color:#ece6d9;padding:8px 12px;display:flex;gap:10px;align-items:center;font-size:13px;font-weight:700}
 .ghost-ctl input{width:140px;min-height:0;padding:0;border:0;accent-color:#e4002b}
 .hc{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(420px,calc(100% - 28px));background:#111;color:#ece6d9;padding:10px 12px;z-index:3;transition:opacity .4s}
