@@ -161,3 +161,10 @@ hr{border:0;border-top:2px solid var(--ink);margin:22px 0 16px}
 .reel.s1 .st1,.reel.s2 .st2,.reel.s3 .st3,.reel.s4 .st4,.reel.s5 .st5,.reel.s6 .st6{opacity:1;transform:none}
 .vs-mid.pop{animation:pop .4s ease}
 @keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+
+/* result tiers */
+.r-dist{position:relative}
+.tier{display:inline-block;margin-top:10px;font-family:Anton,sans-serif;font-size:clamp(40px,11vw,64px);line-height:1;text-transform:uppercase;color:#fff;padding:8px 18px 10px;transform:rotate(-3deg);box-shadow:6px 6px 0 #111}
+.tier.slam{animation:slam .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slam{0%{transform:scale(2.4) rotate(-12deg);opacity:0}100%{transform:scale(1) rotate(-3deg);opacity:1}}
+.tier-chip{display:inline-block;color:#fff;font-weight:700;font-size:12px;padding:2px 7px;margin-right:6px;text-transform:uppercase;letter-spacing:.02em}

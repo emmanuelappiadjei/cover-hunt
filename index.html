@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -117,9 +117,9 @@
   <div class="reel" id="reel">
     <div class="r-head st st1">
       <div class="mini" id="miniArt"></div>
-      <div><p class="lbl" id="resTitle"></p><p class="r-verdict" id="rVerdict"></p></div>
+      <div><p class="lbl" id="resTitle"></p></div>
     </div>
-    <div class="r-dist st st1"><div class="dist" id="rDist"></div></div>
+    <div class="r-dist st st1"><div class="dist" id="rDist"></div><div class="tier" id="rTier" hidden></div></div>
     <div class="stats st st2" id="rStats"></div>
     <figure class="pane st st3"><span class="tag" id="guessTag">My guess</span><iframe id="guessFrame" title="Street View at my guess" referrerpolicy="no-referrer-when-downgrade"></iframe></figure>
     <div class="vs-mid st st4">VS</div>
@@ -143,7 +143,7 @@
     <h3>Settings</h3>
     <label class="lbl" for="keyIn">Google Maps API key</label>
     <input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key">
-    <p class="note">Saved only in this browser, never in the code on GitHub. In Google Cloud, restrict the key to the Maps JavaScript API, Maps Embed API and Street View Static API, and to your site's address.</p>
+    <p class="note">Saved only in this browser, never in the code on GitHub. In Google Cloud, restrict the key to the Maps JavaScript API, Maps Embed API, Geocoding API and Street View Static API, and to your site's address.</p>
     <div class="row">
       <button class="red" id="saveKey" value="save">Save</button>
       <button class="alt" value="cancel">Close</button>
@@ -164,7 +164,7 @@
 <input type="file" id="artIn" accept="image/*" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="covers.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="covers.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

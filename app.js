@@ -52,6 +52,16 @@ function dist(a, b, c, d) { const R = 6371000, p = rad(c - a), q = rad(d - b), x
 function offset(lat, lng, m, br) { const R = 6371000, d = m / R, l1 = rad(lat), g1 = rad(lng), l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(br)), g2 = g1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [l2 * 180 / Math.PI, g2 * 180 / Math.PI]; }
 const brg = (a, b, c, d) => (Math.atan2(Math.sin(rad(d - b)) * Math.cos(rad(c)), Math.cos(rad(a)) * Math.sin(rad(c)) - Math.sin(rad(a)) * Math.cos(rad(c)) * Math.cos(rad(d - b))) * 180 / Math.PI + 360) % 360;
 const score = m => m <= 15 ? 5000 : Math.round(5000 * Math.exp(-(m - 15) / 180));
+const TIERS = [
+  { max: 10, name: "Perfect", color: "#c9a227" },
+  { max: 30, name: "Spectacular", color: "#e4002b" },
+  { max: 75, name: "Great", color: "#ff6a1f" },
+  { max: 150, name: "Good", color: "#1f9a5c" },
+  { max: 300, name: "Decent", color: "#2f6fe4" },
+  { max: 600, name: "Off", color: "#6f6a60" },
+  { max: Infinity, name: "Lost", color: "#2a2926" }
+];
+const tierOf = r => r.gaveUp ? { name: "Gave up", color: "#2a2926" } : TIERS.find(t => r.meters <= t.max);
 const fmtD = m => m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(2) + " km";
 const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const embed = (lat, lng, heading) => "https://www.google.com/maps/embed/v1/streetview?key=" + encodeURIComponent(apiKey()) + "&location=" + lat.toFixed(6) + "," + lng.toFixed(6) + "&heading=" + Math.round(heading || 0) + "&pitch=0&fov=90";
@@ -96,6 +106,22 @@ async function pickDrop(c, minM, maxM) {
   return { point: fallback, snapped: false };
 }
 
+// ---------- address lookup (Google Geocoding, cached in this browser) ----------
+const K_GEO = "coverhunt.geo.v1";
+const geoCache = ls.get(K_GEO, {});
+COVERS.forEach(c => { if (c.lat == null && geoCache[c.id] && geoCache[c.id].address === c.address) { c.lat = geoCache[c.id].lat; c.lng = geoCache[c.id].lng; } });
+async function ensureCoords(c) {
+  if (c.lat != null && c.lng != null) return true;
+  if (!c.address) return false;
+  await loadMaps();
+  const res = await new google.maps.Geocoder().geocode({ address: c.address });
+  const loc = res && res.results && res.results[0] && res.results[0].geometry.location;
+  if (!loc) return false;
+  c.lat = loc.lat(); c.lng = loc.lng();
+  geoCache[c.id] = { address: c.address, lat: c.lat, lng: c.lng }; ls.set(K_GEO, geoCache);
+  return true;
+}
+
 // ---------- views ----------
 const cov = () => COVERS.find(c => c.id === S.coverId);
 const views = ["shelf", "intro", "play", "result"];
@@ -114,7 +140,7 @@ function renderShelf() {
     const r = results[c.id], rk = r ? order.indexOf(c) + 1 : 0;
     return '<button class="tile" data-id="' + esc(c.id) + '"><div class="art">' + artHTML(c.id, c.title, { ph: true }) +
       (rk ? '<div class="rank">#' + rk + '</div>' : '<div class="stamp">Not played</div>') + '</div><h3>' + esc(c.title) + '</h3><div class="meta">' + esc(c.artist) + ' · ' + esc(c.year) + '</div>' +
-      (r ? '<div class="res">' + (r.gaveUp ? "Gave up" : "<b>" + esc(fmtD(r.meters)) + "</b> · " + esc(r.score.toLocaleString()) + " pts") + "</div>" : "") + "</button>";
+      (r ? '<div class="res"><span class="tier-chip" style="background:' + tierOf(r).color + '">' + esc(tierOf(r).name) + '</span>' + (r.gaveUp ? "" : esc(fmtD(r.meters)) + " · " + esc(r.score.toLocaleString()) + " pts") + "</div>" : "") + "</button>";
   }).join("");
   $("tally").textContent = order.length + " / " + COVERS.length;
   const tot = order.reduce((s, c) => s + results[c.id].score, 0);
@@ -384,6 +410,9 @@ $("dropBtn").onclick = async () => {
   if (!apiKey()) { $("settings").showModal(); return; }
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
+  let ok = false;
+  try { ok = await ensureCoords(c); } catch (e) { ok = false; }
+  if (!ok) { $("dropBtn").disabled = false; $("dropBtn").textContent = "Drop me in"; $("introNote").textContent = "Couldn't look up this cover's address. In Google Cloud, enable the Geocoding API for your key, then try again."; return; }
   const d = await pickDrop(c, a, b);
   Object.assign(S, { drop: d.point, dropPano: d.panoId || null, curPano: null, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, hc: 0, hcUntil: 0, zoneCtr: null, bound: null, heading: Math.random() * 360 });
   enterPlay();
@@ -421,7 +450,7 @@ function openResult() {
   $("againBtn").hidden = false; $("redoBox").hidden = true;
   $("miniArt").innerHTML = artHTML(c.id, c.title);
   $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
-  $("rVerdict").textContent = verdict(r);
+  const t = tierOf(r); $("rTier").textContent = t.name; $("rTier").style.background = t.color;
   $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>" + (r.hints ? "<div><span>Hints</span>" + r.hints + " (−" + esc(hintCost(r.hints).toLocaleString()) + ")</div>" : "") + (r.hc ? "<div><span>Hot/Cold</span>" + r.hc + "× (−" + esc(hcCostOf(r.hc).toLocaleString()) + ")</div>" : "");
   const g = r.gaveUp ? r.drop : r.guess;
   $("guessTag").textContent = r.gaveUp ? "Where I gave up" : r.mode === "lock" ? "Where I locked in" : "My guess";
@@ -458,25 +487,27 @@ function playReveal(r) {
   revealTimers.forEach(clearTimeout); revealTimers = [];
   const reel = $("reel"), at = (ms, fn) => revealTimers.push(setTimeout(fn, ms));
   const finalDist = () => { $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>"; };
-  if (reduced()) { reel.className = "reel s1 s2 s3 s4 s5 s6"; finalDist(); return; }
+  const slam = () => { const el = $("rTier"); el.hidden = false; el.classList.remove("slam"); void el.offsetWidth; el.classList.add("slam"); };
+  $("rTier").hidden = true;
+  if (reduced()) { reel.className = "reel s1 s2 s3 s4 s5 s6"; finalDist(); $("rTier").hidden = false; return; }
   reel.className = "reel hide";
   $("rDist").innerHTML = r.gaveUp ? "" : "0 m <small>away</small>";
   at(150, () => reel.classList.add("s1"));
-  if (r.gaveUp) at(400, finalDist);
+  if (r.gaveUp) { at(400, finalDist); at(900, slam); }
   else at(400, () => {
     const t0 = performance.now(), dur = 1700, end = r.meters;
     const step = now => {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = end * e;
       $("rDist").innerHTML = esc(fmtD(v)) + " <small>away</small>";
-      if (k < 1) requestAnimationFrame(step); else finalDist();
+      if (k < 1) requestAnimationFrame(step); else { finalDist(); at(250, slam); }
     };
     requestAnimationFrame(step);
   });
-  at(2300, () => reel.classList.add("s2"));
-  at(2900, () => reel.classList.add("s3"));
-  at(3700, () => { reel.classList.add("s4"); $("reel").querySelector(".vs-mid").classList.remove("pop"); void $("reel").offsetWidth; $("reel").querySelector(".vs-mid").classList.add("pop"); });
-  at(4100, () => reel.classList.add("s5"));
-  at(5000, () => { reel.classList.add("s6"); if (rmap) rmap.invalidateSize(); });
+  at(2700, () => reel.classList.add("s2"));
+  at(3300, () => reel.classList.add("s3"));
+  at(4100, () => { reel.classList.add("s4"); $("reel").querySelector(".vs-mid").classList.remove("pop"); void $("reel").offsetWidth; $("reel").querySelector(".vs-mid").classList.add("pop"); });
+  at(4500, () => reel.classList.add("s5"));
+  at(5400, () => { reel.classList.add("s6"); if (rmap) rmap.invalidateSize(); });
 }
 $("replayBtn").onclick = () => { const r = resOf(S.coverId); if (r) { window.scrollTo(0, 0); playReveal(r); } };
 
