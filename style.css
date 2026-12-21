@@ -115,3 +115,4 @@ hr{border:0;border-top:2px solid var(--ink);margin:22px 0 16px}
 .check{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
 .check input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px;accent-color:var(--red)}
 .prac-badge{background:var(--red);color:#fff;font-weight:700;font-size:14px;padding:6px 10px;align-self:center}
+.toast{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:#e4002b;color:#fff;font-weight:700;padding:10px 16px;z-index:3;text-align:center;max-width:calc(100% - 28px)}
