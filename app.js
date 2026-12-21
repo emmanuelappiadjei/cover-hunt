@@ -202,7 +202,7 @@ function enterPlay() {
   $("chipTitle").textContent = c.title; $("chipArtist").textContent = c.artist;
   $("chipArt").innerHTML = artHTML(c.id, c.title);
   $("svErr").hidden = true; $("noSv").hidden = true; $("lockBtn").disabled = !pano;
-  ensureBound(); lastOk = S.pos || S.drop;
+  ensureBound(); lastOk = S.pos || S.drop; setCompare(false); hcResume();
   renderHints();
   show("play"); setupGuessMap(c); setPano(S.pos || S.drop, S.heading ?? Math.random() * 360); startTimer();
 }
@@ -231,6 +231,56 @@ function updateYou() {
   if (!gmap.getBounds().pad(-0.15).contains(S.pos)) gmap.panTo(S.pos);
   if (S.hints >= 1) renderHints();
 }
+
+// ---------- hot / cold meter ----------
+const HC_COST = 150, HC_SECS = 20;
+let hcTimer = null;
+const hcCostOf = n => n * HC_COST;
+function hcRead() {
+  const c = cov(), here = S.pos || S.drop; if (!c || !here) return;
+  const d = dist(here[0], here[1], c.lat, c.lng), start = Math.max(dist(S.drop[0], S.drop[1], c.lat, c.lng), 150);
+  const heat = Math.max(0, Math.min(1, 1 - d / (start * 1.3)));
+  const word = d < 40 ? "Burning" : heat > .75 ? "Hot" : heat > .5 ? "Warm" : heat > .25 ? "Cool" : "Freezing";
+  $("hcFill").style.left = (heat * 100) + "%"; $("hcWord").textContent = word;
+  $("hcWord").style.color = heat > .5 ? "#ff7a2f" : "#8fb4ff";
+}
+function hcTick() {
+  const left = Math.max(0, (S.hcUntil || 0) - Date.now());
+  if (!left) { $("hc").hidden = true; clearInterval(hcTimer); hcTimer = null; return; }
+  $("hc").hidden = false; hcRead();
+  $("hcTime").textContent = Math.ceil(left / 1000) + "s";
+  $("hcClock").style.width = (left / (HC_SECS * 1000) * 100) + "%";
+  $("hc").style.opacity = left < 4000 ? Math.max(.25, left / 4000) : 1;
+}
+function hcResume() { clearInterval(hcTimer); hcTimer = null; if ((S.hcUntil || 0) > Date.now()) { hcTick(); hcTimer = setInterval(hcTick, 250); } else $("hc").hidden = true; }
+$("hcBtn").onclick = () => {
+  if ((S.hcUntil || 0) > Date.now()) return;
+  const b = $("hcBtn");
+  if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Use it? (−" + HC_COST + ")"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "Hot / Cold (−" + HC_COST + ")"; }, 3000); return; }
+  b.classList.remove("sure"); b.textContent = "Hot / Cold (−" + HC_COST + ")";
+  S.hc = (S.hc || 0) + 1; S.hcUntil = Date.now() + HC_SECS * 1000; saveState(); hcResume();
+};
+
+// ---------- compare overlay ----------
+function setCompare(on) {
+  const u = artUrls[S.coverId];
+  if (on && !u) { toast("Add cover art to this cover first to use Compare."); on = false; }
+  $("ghost").hidden = !on; $("ghostCtl").hidden = !on;
+  $("cmpBtn").setAttribute("aria-pressed", on ? "true" : "false");
+  if (on) { $("ghost").src = u; $("ghost").style.opacity = $("ghostOp").value / 100; }
+}
+$("cmpBtn").onclick = () => setCompare($("ghost").hidden);
+$("ghostOp").oninput = e => { $("ghost").style.opacity = e.target.value / 100; };
+
+// ---------- exit ----------
+$("exitBtn").onclick = () => {
+  const b = $("exitBtn");
+  if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Leave? Round won't save"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "← Exit"; }, 3000); return; }
+  b.classList.remove("sure"); b.textContent = "← Exit";
+  clearInterval(tick); clearInterval(hcTimer); hcTimer = null; setCompare(false);
+  Object.assign(S, { pin: null, pos: null, hints: 0, hc: 0, hcUntil: 0, zoneCtr: null, bound: null, dropPano: null, curPano: null }); saveState();
+  goShelf();
+};
 
 // hints: each one costs points
 const HINTS = [
@@ -271,7 +321,7 @@ $("dropBtn").onclick = async () => {
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
   const d = await pickDrop(c, a, b);
-  Object.assign(S, { drop: d.point, dropPano: d.panoId || null, curPano: null, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null, heading: Math.random() * 360 });
+  Object.assign(S, { drop: d.point, dropPano: d.panoId || null, curPano: null, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, hc: 0, hcUntil: 0, zoneCtr: null, bound: null, heading: Math.random() * 360 });
   enterPlay();
 };
 $("redropBtn").onclick = async () => {
@@ -284,11 +334,12 @@ $("redropBtn").onclick = async () => {
 function finish(gaveUp, guess, mode) {
   clearInterval(tick);
   const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0, mode: mode || null };
-  r.hints = S.hints || 0; r.hintCost = hintCost(r.hints);
+  clearInterval(hcTimer); hcTimer = null; $("hc").hidden = true; setCompare(false);
+  r.hints = S.hints || 0; r.hc = S.hc || 0; r.hintCost = hintCost(r.hints) + hcCostOf(r.hc);
   if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = Math.max(0, score(r.meters) - r.hintCost); }
   r.coverId = c.id;
   if (practice()) S.practiceRes = r; else { results[c.id] = r; saveResults(); }
-  Object.assign(S, { pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null, dropPano: null, curPano: null }); saveState(); $("svFrame").src = "about:blank";
+  Object.assign(S, { pin: null, pos: null, mapCtr: null, hints: 0, hc: 0, hcUntil: 0, zoneCtr: null, bound: null, dropPano: null, curPano: null }); saveState(); $("svFrame").src = "about:blank";
   openResult();
 }
 $("guessBtn").onclick = () => { if (S.pin) finish(false, S.pin, "pin"); };
@@ -307,7 +358,7 @@ function openResult() {
   $("miniArt").innerHTML = artHTML(c.id, c.title);
   $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
   $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
-  $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>" + (r.hints ? "<div><span>Hints</span>" + r.hints + " (−" + esc(r.hintCost.toLocaleString()) + ")</div>" : "");
+  $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>" + (r.hints ? "<div><span>Hints</span>" + r.hints + " (−" + esc(hintCost(r.hints).toLocaleString()) + ")</div>" : "") + (r.hc ? "<div><span>Hot/Cold</span>" + r.hc + "× (−" + esc(hcCostOf(r.hc).toLocaleString()) + ")</div>" : "");
   const g = r.gaveUp ? r.drop : r.guess;
   $("guessTag").textContent = r.gaveUp ? "Where I gave up" : r.mode === "lock" ? "Where I locked in" : "My guess";
   $("guessFrame").src = apiKey() ? embed(g[0], g[1], 0) : "about:blank";

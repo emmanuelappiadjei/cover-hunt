@@ -41,8 +41,8 @@
       <p class="clue" id="iClue"></p>
       <label class="lbl" for="radius">Drop distance</label>
       <select id="radius">
-        <option value="150,350">Close: 150–350 m away</option>
-        <option value="300,800" selected>Normal: 300–800 m away</option>
+        <option value="150,350" selected>Close: 150–350 m away</option>
+        <option value="300,800">Normal: 300–800 m away</option>
         <option value="800,1500">Far: 0.8–1.5 km away</option>
       </select>
       <div class="row"><button class="red" id="dropBtn">Drop me in</button></div>
@@ -56,9 +56,23 @@
   <div id="svPano" class="pano"></div>
   <iframe id="svFrame" title="Street View" allowfullscreen referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
   <div class="sv-err" id="svErr" hidden></div>
+  <img class="ghost" id="ghost" alt="" hidden>
   <div class="hud">
+    <div class="hud-left">
     <div class="chip"><div class="chip-art" id="chipArt"></div><div><b id="chipTitle"></b><span id="chipArtist"></span></div></div>
+    <div class="tools">
+      <button class="tool" id="exitBtn">← Exit</button>
+      <button class="tool" id="hcBtn">Hot / Cold (−150)</button>
+      <button class="tool" id="cmpBtn" aria-pressed="false">Compare</button>
+    </div>
+    <div class="ghost-ctl" id="ghostCtl" hidden><label for="ghostOp">Cover fade</label><input type="range" id="ghostOp" min="15" max="85" value="50"></div>
+    </div>
     <div class="timer" id="timer">0:00</div>
+  </div>
+  <div class="hc" id="hc" hidden>
+    <div class="hc-bar"><div class="hc-fill" id="hcFill"></div></div>
+    <div class="hc-row"><b id="hcWord">Warm</b><span id="hcTime">20s</span></div>
+    <div class="hc-clock"><div id="hcClock"></div></div>
   </div>
   <div class="lock-box">
     <button class="alt dark" id="hintBtn">Hint</button>
