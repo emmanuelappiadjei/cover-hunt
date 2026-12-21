@@ -63,7 +63,25 @@ async function snap(lat, lng) {
     return j.status === "ZERO_RESULTS" ? null : "unavailable";
   } catch (e) { return "unavailable"; }
 }
+// Preferred: ask the Maps JavaScript API for an official Google, outdoor-only panorama (no shops, no user photos).
+async function snapJS(lat, lng) {
+  const svc = new google.maps.StreetViewService();
+  try {
+    const r = await svc.getPanorama({ location: { lat, lng }, radius: 150, preference: "nearest", sources: ["google", "outdoor"] });
+    const d = r.data; if (!d?.location?.latLng) return null;
+    return { point: [d.location.latLng.lat(), d.location.latLng.lng()], panoId: d.location.pano };
+  } catch (e) { return null; }
+}
 async function pickDrop(c, minM, maxM) {
+  let jsOk = false;
+  try { await loadMaps(); jsOk = !mapsFailed && !!google.maps.StreetViewService; } catch (e) {}
+  if (jsOk) {
+    for (let i = 0; i < 12; i++) {
+      const p = offset(c.lat, c.lng, minM + Math.random() * (maxM - minM), Math.random() * 2 * Math.PI);
+      const s = await snapJS(p[0], p[1]);
+      if (s) return { point: s.point, panoId: s.panoId, snapped: true };
+    }
+  }
   let fallback = null;
   for (let i = 0; i < 8; i++) {
     const p = offset(c.lat, c.lng, minM + Math.random() * (maxM - minM), Math.random() * 2 * Math.PI);
@@ -155,21 +173,21 @@ function setupGuessMap(c) {
   else { $("guessBtn").disabled = true; $("guessBtn").textContent = "Click the map to guess there"; }
   setTimeout(() => gmap.invalidateSize(), 50);
 }
-function setPano(pos, heading) {
+function setPano(pos, heading, panoId) {
   S.pos = pos; saveState();
-  if (pano) { pano.setPosition({ lat: pos[0], lng: pos[1] }); pano.setPov({ heading: heading ?? 0, pitch: 0 }); return; }
+  if (pano) { if (panoId) pano.setPano(panoId); else pano.setPosition({ lat: pos[0], lng: pos[1] }); pano.setPov({ heading: heading ?? 0, pitch: 0 }); return; }
   if (mapsFailed) { $("svFrame").hidden = false; $("svFrame").src = embed(pos[0], pos[1], heading); return; }
   loadMaps().then(() => {
     if (mapsFailed) return;
     pano = new google.maps.StreetViewPanorama($("svPano"), {
-      position: { lat: S.pos[0], lng: S.pos[1] }, pov: { heading: heading ?? 0, pitch: 0 },
+      ...(panoId ? { pano: panoId } : { position: { lat: S.pos[0], lng: S.pos[1] } }), pov: { heading: heading ?? 0, pitch: 0 },
       addressControl: false, showRoadLabels: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false
     });
     pano.addListener("position_changed", () => {
       const p = pano.getPosition(); if (!p) return;
       const here = [p.lat(), p.lng()];
-      if (!inBounds(here) && lastOk) { toast("Out of bounds. Head back toward the dashed circle."); pano.setPosition({ lat: lastOk[0], lng: lastOk[1] }); return; }
-      lastOk = here; S.pos = here; saveState(); updateYou();
+      if (!inBounds(here) && lastOk) { toast("Out of bounds. Head back toward the dashed circle."); if (S.curPano) pano.setPano(S.curPano); else pano.setPosition({ lat: lastOk[0], lng: lastOk[1] }); return; }
+      lastOk = here; S.pos = here; S.curPano = pano.getPano(); saveState(); updateYou();
     });
     pano.addListener("status_changed", () => { $("noSv").hidden = pano.getStatus() === "OK"; });
     $("lockBtn").disabled = false;
@@ -253,13 +271,15 @@ $("dropBtn").onclick = async () => {
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
   const d = await pickDrop(c, a, b);
-  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null, heading: Math.random() * 360 });
+  Object.assign(S, { drop: d.point, dropPano: d.panoId || null, curPano: null, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null, heading: Math.random() * 360 });
   enterPlay();
 };
 $("redropBtn").onclick = async () => {
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
-  const d = await pickDrop(c, a, b); S.drop = d.point; S.snapped = d.snapped; S.bound = null; ensureBound(); lastOk = S.drop; saveState();
-  drawBound(); setPano(S.drop, Math.random() * 360);
+  $("redropBtn").disabled = true;
+  const d = await pickDrop(c, a, b); S.drop = d.point; S.dropPano = d.panoId || null; S.curPano = null; S.snapped = d.snapped; S.bound = null; ensureBound(); lastOk = S.drop; saveState();
+  $("redropBtn").disabled = false;
+  drawBound(); setPano(S.drop, Math.random() * 360, S.dropPano);
 };
 function finish(gaveUp, guess, mode) {
   clearInterval(tick);
@@ -268,7 +288,7 @@ function finish(gaveUp, guess, mode) {
   if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = Math.max(0, score(r.meters) - r.hintCost); }
   r.coverId = c.id;
   if (practice()) S.practiceRes = r; else { results[c.id] = r; saveResults(); }
-  Object.assign(S, { pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null }); saveState(); $("svFrame").src = "about:blank";
+  Object.assign(S, { pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, bound: null, dropPano: null, curPano: null }); saveState(); $("svFrame").src = "about:blank";
   openResult();
 }
 $("guessBtn").onclick = () => { if (S.pin) finish(false, S.pin, "pin"); };
