@@ -108,7 +108,8 @@ function openIntro() {
   const c = cov();
   $("iTitle").textContent = c.title; $("iArtist").textContent = c.artist + " · " + c.year; $("iClue").textContent = c.clue;
   $("bigArt").innerHTML = artHTML(c.id, c.title, { big: true, swap: true });
-  $("introNote").textContent = !apiKey() ? "Add your Google Maps API key in Settings first." : practice() ? "Practice mode: this round won't be saved." : "You only get one try at each cover.";
+  const prev = !practice() && results[c.id];
+  $("introNote").textContent = !apiKey() ? "Add your Google Maps API key in Settings first." : practice() ? "Practice mode: this round won't be saved." : prev ? "New take. Your last take (" + (prev.gaveUp ? "gave up" : fmtD(prev.meters)) + ") stays saved unless you finish this one." : "Your finished round is what counts on the shelf.";
   $("dropBtn").disabled = false; $("dropBtn").textContent = "Drop me in";
   show("intro");
 }
@@ -220,7 +221,7 @@ let rmap = null;
 function openResult() {
   const c = cov(), r = resOf(c.id);
   if (!r) { openIntro(); return; }
-  $("againBtn").hidden = !practice(); $("redoBox").hidden = practice();
+  $("againBtn").hidden = false; $("redoBox").hidden = true;
   $("miniArt").innerHTML = artHTML(c.id, c.title);
   $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
   $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
