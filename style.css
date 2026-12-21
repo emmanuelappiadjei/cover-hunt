@@ -137,3 +137,6 @@ hr{border:0;border-top:2px solid var(--ink);margin:22px 0 16px}
 #dial,#needle,#crow{transform-box:view-box;transform-origin:50px 50px}
 .facing{background:#111;color:#ece6d9;font-weight:700;font-size:13px;padding:2px 8px}
 .hc-row em{font-style:normal;font-weight:700;font-size:14px;flex:1;text-align:center}
+.spot-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#111;color:#ece6d9;padding:18px;z-index:5;width:min(440px,calc(100% - 28px))}
+.spot-box code{display:block;background:#222;padding:8px;margin:8px 0;font-size:13px;overflow-wrap:anywhere}
+.spot-box .row{margin-top:10px}

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -64,6 +64,7 @@
       <button class="tool" id="exitBtn">← Exit</button>
       <button class="tool" id="hcBtn">Hot / Cold (−150)</button>
       <button class="tool" id="cmpBtn" aria-pressed="false">Compare</button>
+      <button class="tool" id="setSpotBtn" hidden>📍 Set as real spot</button>
     </div>
     <div class="ghost-ctl" id="ghostCtl" hidden><label for="ghostOp">Cover fade</label><input type="range" id="ghostOp" min="15" max="85" value="50"></div>
     </div>
@@ -151,7 +152,7 @@
       <button class="alt" value="cancel">Close</button>
     </div>
     <hr>
-    <label class="check"><input type="checkbox" id="practiceIn"> <span><b>Practice mode</b><br>Play any cover as many times as you want. Practice rounds aren't saved or ranked.</span></label>
+    <label class="check"><input type="checkbox" id="practiceIn"> <span><b>Practice mode</b><br>Play any cover as many times as you want. Practice rounds aren't saved or ranked. Also shows "Set as real spot" during rounds, to pin a cover's exact location.</span></label>
     <hr>
     <p class="lbl">Backup</p>
     <p class="note">Your results live in this browser. Export them to keep a copy or move to another computer. Cover art isn't included.</p>
@@ -166,7 +167,7 @@
 <input type="file" id="artIn" accept="image/*" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="covers.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="covers.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 (() => {
 const COVERS = window.COVERS || [];
+const K_SPOTS = "coverhunt.spots.v1";
+try { const o = JSON.parse(localStorage.getItem(K_SPOTS) || "{}"); COVERS.forEach(c => { if (o[c.id]) Object.assign(c, o[c.id]); }); } catch (e) {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const K_KEY = "coverhunt.apiKey", K_RES = "coverhunt.results.v1", K_STATE = "coverhunt.state.v1";
@@ -206,6 +208,7 @@ function enterPlay() {
   $("chipArt").innerHTML = artHTML(c.id, c.title);
   $("svErr").hidden = true; $("noSv").hidden = true; $("lockBtn").disabled = !pano;
   ensureBound(); lastOk = S.pos || S.drop; setCompare(false); hcResume();
+  $("setSpotBtn").hidden = !practice(); if ($("spotBox")) $("spotBox").hidden = true;
   renderHints();
   show("play"); setupGuessMap(c); setPano(S.pos || S.drop, S.heading ?? Math.random() * 360); startTimer();
 }
@@ -315,6 +318,21 @@ function setCompare(on) {
 }
 $("cmpBtn").onclick = () => setCompare($("ghost").hidden);
 $("ghostOp").oninput = e => { $("ghost").style.opacity = e.target.value / 100; };
+
+// ---------- set real spot (practice mode) ----------
+$("setSpotBtn").onclick = () => {
+  if (!pano || !S.pos) { toast("Full Street View isn't loaded yet."); return; }
+  const c = cov(), p = pano.getPosition(), h = Math.round(pano.getPov().heading || 0);
+  const spot = { lat: +p.lat().toFixed(6), lng: +p.lng().toFixed(6), heading: (h + 360) % 360 };
+  let box = $("spotBox"); if (!box) { box = document.createElement("div"); box.id = "spotBox"; box.className = "spot-box"; $("play").appendChild(box); }
+  box.innerHTML = '<b>Save this as the real spot for ' + esc(c.title) + '?</b><p class="note" style="color:#a39d91">Stand where the photographer stood and face the cover\'s view first. Saved in this browser; send me the line below to make it permanent.</p><code>lat: ' + spot.lat + ', lng: ' + spot.lng + ', heading: ' + spot.heading + '</code><div class="row"><button class="red" id="spotYes">Save spot</button><button class="alt dark" id="spotNo">Cancel</button></div>';
+  box.hidden = false;
+  $("spotNo").onclick = () => box.hidden = true;
+  $("spotYes").onclick = () => {
+    try { const o = JSON.parse(localStorage.getItem(K_SPOTS) || "{}"); o[c.id] = spot; localStorage.setItem(K_SPOTS, JSON.stringify(o)); } catch (e) {}
+    Object.assign(c, spot); box.hidden = true; toast("Real spot saved for " + c.title + ".");
+  };
+};
 
 // ---------- exit ----------
 $("exitBtn").onclick = () => {
