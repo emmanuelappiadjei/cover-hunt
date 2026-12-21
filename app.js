@@ -141,16 +141,17 @@ function setupGuessMap(c) {
     gmap.on("click", e => {
       if (pin) pin.setLatLng(e.latlng); else pin = L.circleMarker(e.latlng, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap);
       S.pin = [e.latlng.lat, e.latlng.lng]; saveState();
-      $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess";
+      $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess at the red pin";
     });
     $("guessBox").addEventListener("transitionend", () => gmap.invalidateSize());
   }
   if (pin) { pin.remove(); pin = null; }
-  // Map starts centred on the neighborhood, not the exact spot.
-  if (!S.mapCtr) { S.mapCtr = offset(c.lat, c.lng, 400 + Math.random() * 500, Math.random() * 2 * Math.PI); saveState(); }
-  gmap.setView(S.mapCtr, 14);
-  if (S.pin) { pin = L.circleMarker(S.pin, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap); $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess"; }
-  else { $("guessBtn").disabled = true; $("guessBtn").textContent = "Place a pin to guess"; }
+  if (youDot) { youDot.remove(); youDot = null; }
+  if (zone) { zone.remove(); zone = null; }
+  gmap.setView(S.pos || S.drop, 16);
+  setTimeout(() => { gmap.invalidateSize(); updateYou(); renderHints(); }, 60);
+  if (S.pin) { pin = L.circleMarker(S.pin, { radius: 9, color: "#111", weight: 3, fillColor: "#e4002b", fillOpacity: 1 }).addTo(gmap); $("guessBtn").disabled = false; $("guessBtn").textContent = "Guess at the red pin"; }
+  else { $("guessBtn").disabled = true; $("guessBtn").textContent = "Click the map to guess there"; }
   setTimeout(() => gmap.invalidateSize(), 50);
 }
 function setPano(pos, heading) {
@@ -163,7 +164,7 @@ function setPano(pos, heading) {
       position: { lat: S.pos[0], lng: S.pos[1] }, pov: { heading: heading ?? 0, pitch: 0 },
       addressControl: false, showRoadLabels: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false, enableCloseButton: false
     });
-    pano.addListener("position_changed", () => { const p = pano.getPosition(); if (p) { S.pos = [p.lat(), p.lng()]; saveState(); } });
+    pano.addListener("position_changed", () => { const p = pano.getPosition(); if (p) { S.pos = [p.lat(), p.lng()]; saveState(); updateYou(); } });
     pano.addListener("status_changed", () => { $("noSv").hidden = pano.getStatus() === "OK"; });
     $("lockBtn").disabled = false;
   }).catch(() => {
@@ -177,14 +178,53 @@ function enterPlay() {
   $("chipTitle").textContent = c.title; $("chipArtist").textContent = c.artist;
   $("chipArt").innerHTML = artHTML(c.id, c.title);
   $("svErr").hidden = true; $("noSv").hidden = true; $("lockBtn").disabled = !pano;
-  closePins();
-  show("play"); setPano(S.pos || S.drop, S.heading ?? Math.random() * 360); startTimer();
+  renderHints();
+  show("play"); setupGuessMap(c); setPano(S.pos || S.drop, S.heading ?? Math.random() * 360); startTimer();
 }
-function closePins() { $("pinWrap").hidden = true; $("guessBox").classList.remove("open"); $("pinToggle").textContent = "Guess on the map instead"; $("pinToggle").setAttribute("aria-expanded", "false"); }
-$("pinToggle").onclick = () => {
-  if (!$("pinWrap").hidden) { closePins(); return; }
-  $("pinWrap").hidden = false; $("guessBox").classList.add("open"); $("pinToggle").textContent = "Hide map"; $("pinToggle").setAttribute("aria-expanded", "true");
-  setupGuessMap(cov());
+$("mapSize").onclick = () => { const o = $("guessBox").classList.toggle("open"); $("mapSize").textContent = o ? "Smaller" : "Bigger"; setTimeout(() => { gmap.invalidateSize(); if (S.pos) gmap.panTo(S.pos); }, 30); };
+
+// live "you are here" dot
+let youDot = null;
+function updateYou() {
+  if (!gmap || !S.pos) return;
+  if (youDot) youDot.setLatLng(S.pos);
+  else youDot = L.circleMarker(S.pos, { radius: 7, color: "#fff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1, interactive: false }).addTo(gmap);
+  if (!gmap.getBounds().pad(-0.15).contains(S.pos)) gmap.panTo(S.pos);
+  if (S.hints >= 1) renderHints();
+}
+
+// hints: each one costs points
+const HINTS = [
+  { cost: 500, name: "Direction" },
+  { cost: 750, name: "Distance" },
+  { cost: 1000, name: "Zone" }
+];
+const hintCost = n => HINTS.slice(0, n).reduce((a, h) => a + h.cost, 0);
+const compass = deg => ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+let zone = null;
+function renderHints() {
+  const n = S.hints || 0, c = cov(), here = S.pos || S.drop;
+  const next = HINTS[n];
+  $("hintBtn").textContent = next ? "Hint (−" + next.cost.toLocaleString() + ")" : "No hints left";
+  $("hintBtn").disabled = !next;
+  if (!n) { $("hints").hidden = true; if (zone) { zone.remove(); zone = null; } return; }
+  const br = Math.atan2(Math.sin(rad(c.lng - here[1])) * Math.cos(rad(c.lat)), Math.cos(rad(here[0])) * Math.sin(rad(c.lat)) - Math.sin(rad(here[0])) * Math.cos(rad(c.lat)) * Math.cos(rad(c.lng - here[1]))) * 180 / Math.PI;
+  const d = dist(here[0], here[1], c.lat, c.lng), rounded = d < 100 ? "under 100 m" : "about " + fmtD(Math.round(d / 50) * 50);
+  const lines = ["It's to the " + compass(br) + " of you"];
+  if (n >= 2) lines.push("You're " + rounded + " away");
+  if (n >= 3) lines.push("It's inside the circle on the map");
+  $("hints").innerHTML = lines.map((l, i) => "<div>" + esc(l) + "<span>−" + HINTS[i].cost.toLocaleString() + "</span></div>").join("");
+  $("hints").hidden = false;
+  if (n >= 3 && gmap && !zone) {
+    if (!S.zoneCtr) { S.zoneCtr = offset(c.lat, c.lng, Math.random() * 90, Math.random() * 2 * Math.PI); saveState(); }
+    zone = L.circle(S.zoneCtr, { radius: 150, color: "#e4002b", weight: 2, fillColor: "#e4002b", fillOpacity: 0.12, interactive: false }).addTo(gmap);
+  }
+}
+$("hintBtn").onclick = () => {
+  if ((S.hints || 0) >= HINTS.length) return;
+  if (!$("hintBtn").dataset.sure) { $("hintBtn").dataset.sure = "1"; $("hintBtn").textContent = "Use it? (−" + HINTS[S.hints || 0].cost.toLocaleString() + ")"; setTimeout(() => { delete $("hintBtn").dataset.sure; renderHints(); }, 3000); return; }
+  delete $("hintBtn").dataset.sure;
+  S.hints = (S.hints || 0) + 1; saveState(); renderHints();
 };
 $("lockBtn").onclick = () => { if (S.pos) finish(false, S.pos, "lock"); };
 $("dropBtn").onclick = async () => {
@@ -192,7 +232,7 @@ $("dropBtn").onclick = async () => {
   const c = cov(), [a, b] = $("radius").value.split(",").map(Number);
   $("dropBtn").disabled = true; $("dropBtn").textContent = "Finding a street…";
   const d = await pickDrop(c, a, b);
-  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, heading: Math.random() * 360 });
+  Object.assign(S, { drop: d.point, snapped: d.snapped, start: Date.now(), pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null, heading: Math.random() * 360 });
   enterPlay();
 };
 $("redropBtn").onclick = async () => {
@@ -203,10 +243,11 @@ $("redropBtn").onclick = async () => {
 function finish(gaveUp, guess, mode) {
   clearInterval(tick);
   const c = cov(), r = { at: Date.now(), seconds: Math.round((Date.now() - S.start) / 1000), drop: S.drop, startMeters: Math.round(dist(c.lat, c.lng, S.drop[0], S.drop[1])), gaveUp: !!gaveUp, score: 0, mode: mode || null };
-  if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = score(r.meters); }
+  r.hints = S.hints || 0; r.hintCost = hintCost(r.hints);
+  if (!gaveUp) { r.guess = guess; r.meters = Math.round(dist(c.lat, c.lng, guess[0], guess[1])); r.score = Math.max(0, score(r.meters) - r.hintCost); }
   r.coverId = c.id;
   if (practice()) S.practiceRes = r; else { results[c.id] = r; saveResults(); }
-  Object.assign(S, { pin: null, pos: null, mapCtr: null }); saveState(); $("svFrame").src = "about:blank";
+  Object.assign(S, { pin: null, pos: null, mapCtr: null, hints: 0, zoneCtr: null }); saveState(); $("svFrame").src = "about:blank";
   openResult();
 }
 $("guessBtn").onclick = () => { if (S.pin) finish(false, S.pin, "pin"); };
@@ -225,7 +266,7 @@ function openResult() {
   $("miniArt").innerHTML = artHTML(c.id, c.title);
   $("resTitle").textContent = (practice() ? "Practice · " : "") + c.title + " · " + c.artist;
   $("rDist").innerHTML = r.gaveUp ? "Gave up" : esc(fmtD(r.meters)) + " <small>away</small>";
-  $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>";
+  $("rStats").innerHTML = "<div><span>Score</span>" + esc(r.score.toLocaleString()) + "</div><div><span>Time</span>" + esc(fmtT(r.seconds)) + "</div><div><span>Started</span>" + esc(fmtD(r.startMeters)) + " out</div>" + (r.hints ? "<div><span>Hints</span>" + r.hints + " (−" + esc(r.hintCost.toLocaleString()) + ")</div>" : "");
   const g = r.gaveUp ? r.drop : r.guess;
   $("guessTag").textContent = r.gaveUp ? "Where I gave up" : r.mode === "lock" ? "Where I locked in" : "My guess";
   $("guessFrame").src = apiKey() ? embed(g[0], g[1], 0) : "about:blank";

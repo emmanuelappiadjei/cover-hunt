@@ -61,16 +61,16 @@
     <div class="timer" id="timer">0:00</div>
   </div>
   <div class="lock-box">
+    <button class="alt dark" id="hintBtn">Hint</button>
     <button class="red lock" id="lockBtn">Lock in here</button>
     <button class="alt dark" id="quitBtn">Give up</button>
   </div>
+  <div class="hints" id="hints" hidden></div>
   <div class="guess-box" id="guessBox">
-    <button class="pin-toggle" id="pinToggle" aria-expanded="false">Guess on the map instead</button>
-    <div id="pinWrap" hidden>
-      <div id="guessMap" class="gmap"></div>
-      <div class="guess-actions">
-        <button class="red" id="guessBtn" disabled>Place a pin to guess</button>
-      </div>
+    <div class="map-head"><span><i class="you-dot"></i> You are here</span><button class="mini-btn" id="mapSize" aria-label="Make map bigger">Bigger</button></div>
+    <div id="guessMap" class="gmap"></div>
+    <div class="guess-actions">
+      <button class="red" id="guessBtn" disabled>Click the map to guess there</button>
     </div>
   </div>
   <div class="no-sv" id="noSv" hidden>
