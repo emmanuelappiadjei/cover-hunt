@@ -72,9 +72,10 @@ input,select{font:16px Barlow,sans-serif;min-height:46px;padding:8px 12px;border
 #play,#result{padding:0}
 .stage{position:relative;height:100dvh;max-height:1920px;aspect-ratio:9/16;max-width:100vw;margin:0 auto;overflow:hidden;background:#111;color:#ece6d9}
 .hero{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:18px}
-.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero .bg{position:absolute;inset:-30px;width:calc(100% + 60px);height:calc(100% + 60px);object-fit:cover;filter:blur(22px) brightness(.45);transform:scale(1.05)}
+.hero .fg{position:absolute;left:8px;right:8px;top:var(--t,90px);bottom:var(--b,190px);width:calc(100% - 16px);height:calc(100% - var(--t,90px) - var(--b,190px));object-fit:contain;transition:top .2s,bottom .2s,height .2s}
 .hero .ph{font-family:Anton,sans-serif;font-size:40px;line-height:1;text-transform:uppercase;margin-bottom:12px}
-.hero .chg{position:absolute;top:50%;right:10px;z-index:1;min-height:34px;padding:4px 10px;font-size:13px;background:rgba(17,17,17,.7);color:#ece6d9;border-color:transparent}
+.hero .chg{position:absolute;top:var(--t,90px);right:10px;z-index:1;min-height:34px;padding:4px 10px;font-size:13px;background:rgba(17,17,17,.7);color:#ece6d9;border-color:transparent}
 .shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.65) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 48%,rgba(0,0,0,.85) 72%)}
 .shade.full{background:rgba(10,10,10,.82)}
 .top{position:absolute;top:0;left:0;right:0;padding:12px 14px;display:grid;gap:8px;z-index:2}
@@ -256,9 +257,18 @@ function goHome() { renderShelf(); show("shelf"); }
 // ---------- play ----------
 function heroHTML(f) {
   const u = img(f);
-  return u ? '<img alt="' + esc(f.celeb) + ' outfit" src="' + esc(u) + '">' + '<button class="chg" data-photo>Change photo</button>'
+  return u ? '<img class="bg" alt="" aria-hidden="true" src="' + esc(u) + '"><img class="fg" alt="' + esc(f.celeb) + ' outfit" src="' + esc(u) + '">' + '<button class="chg" data-photo>Change photo</button>'
     : '<div><div class="ph">' + esc(f.celeb) + '</div>' + '<button class="alt" style="color:#ece6d9;border-color:#ece6d9" data-photo>Add a photo of the fit</button> <button class="alt" style="color:#ece6d9;border-color:#ece6d9" data-link>Use an image link</button><p class="note" style="color:#a39d91">or paste / drop a screenshot here</p>' + '</div>';
 }
+function fitFrame() {
+  const st = document.querySelector("#play .stage"); if (!st) return;
+  const top = st.querySelector(".top"), pc = st.querySelector(".piece"), h = st.clientHeight;
+  if (!h) return;
+  st.style.setProperty("--t", (top ? top.offsetHeight + 4 : 90) + "px");
+  st.style.setProperty("--b", (pc ? h - pc.offsetTop + 8 : 190) + "px");
+}
+if (window.ResizeObserver) { const ro = new ResizeObserver(fitFrame); document.querySelectorAll("#play .stage, #play .top, #play .piece").forEach(el => ro.observe(el)); }
+window.addEventListener("resize", fitFrame);
 function startPlay() { S.i = 0; S.guesses = []; S.revealed = false; S.revealedUpTo = -1; renderPlay(); show("play"); }
 function renderPlay() {
   const f = fit(), p = f.pieces[S.i];
